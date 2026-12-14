@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Squirrel</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;color:#143829;font:15px/1.45 'Segoe UI',sans-serif;background:linear-gradient(155deg,#03120f,#0c4435);isolation:isolate}
+body:before{content:"";position:fixed;inset:0;z-index:-1;background:radial-gradient(ellipse 75% 16% at 70% 20%,#42ffc371,transparent),radial-gradient(ellipse 75% 12% at 35% 12%,#1094ff53,transparent),radial-gradient(ellipse 58% 17% at 15% 92%,#3aff9170,transparent);transform:skewY(-16deg) scale(1.3);animation:glow 10s ease-in-out infinite alternate}
+@keyframes glow{to{transform:skewY(-8deg) translateX(5%) scale(1.6)}}@media(prefers-reduced-motion:reduce){body:before{animation:none}}
+form{width:min(410px,100%);background:#f8fffb;border-radius:22px;padding:27px 30px;box-shadow:0 24px 80px #00150bb0}
+header{display:flex;align-items:center;gap:14px;margin-bottom:24px}h1{font-size:27px;line-height:1.15;letter-spacing:-.7px;margin:0}small{color:#4d695d}label{display:flex;gap:10px;align-items:center;margin:14px 0 6px}
+input,select,button{font:inherit;border:1px solid #accabd;background:white;color:inherit;padding:10px;border-radius:9px}input[type=url]{width:100%}input[type=checkbox]{width:18px;height:18px;margin:0;accent-color:#136043}
+select{margin-left:auto;padding:5px 10px}button{width:100%;background:#12593f;color:white;font-weight:600;cursor:pointer;border:none;padding:12px;margin-top:8px}button:hover{background:#087452}
+:focus-visible{outline:3px solid #32a776;outline-offset:3px}p{font-size:13px;color:#476357;margin:13px 0}#error{color:#a12727}#error:empty{display:none}
+</style>
+<form id="settings">
+<header><img width="58" height="58" src="data:image/png,__ICON__" alt=""><div><h1>Squirrel</h1><small>LeafyPaw · Desktop</small></div></header>
+<label for="server" data-de="Serveradresse">Server address</label>
+<input id="server" autofocus required type="url" autocomplete="off" spellcheck="false" maxlength="512" placeholder="https://squirrel.example.org">
+<small data-de="Nur HTTPS. Lokal ist HTTP mit localhost erlaubt.">HTTPS only. HTTP is allowed on localhost.</small>
+<label><span data-de="Ansicht">Zoom</span><select id="zoom"><option>80%</option><option>90%</option><option>100%</option><option>110%</option><option>125%</option><option>150%</option></select></label>
+<label><input id="maximized" type="checkbox"><span data-de="Maximiert öffnen">Open maximized</span></label>
+<label><input id="remember" type="checkbox"><span data-de="Sitzung auf diesem Gerät behalten">Keep session on this device</span></label>
+<p data-de="Nur auf vertrauenswürdigen Geräten aktivieren. Vor einem Serverwechsel in Squirrel abmelden. Das Schließen des Fensters führt zurück zur Serverwahl.">Use only on trusted devices. Sign out in Squirrel before switching servers. Close the workspace to return here.</p>
+<p role="alert" id="error"></p>
+<button type="submit" data-de="Arbeitsbereich öffnen">Open workspace</button>
+</form>
+<script>
+const de=navigator.language.startsWith('de');
+if(de){document.documentElement.lang='de';for(const el of document.querySelectorAll('[data-de]'))el.textContent=el.dataset.de}
+const values=__VALUES__, field=id=>document.getElementById(id);
+field('server').value=values.server;
+field('zoom').value=values.zoom+'%';
+for(const id of ['maximized','remember'])field(id).checked=values[id];
+function report(code){
+field('error').textContent=code==='invalid'?(de?'Bitte eine Serveradresse ohne Pfad eingeben.':'Enter a server address without a path.'):
+code==='failed'?(de?'Öffnen fehlgeschlagen. WebView2 und Profilordner prüfen.':'Could not open. Check WebView2 and the profile directory.'):'';
+}
+field('settings').onsubmit=e=>{
+e.preventDefault();report('');
+window.ipc.postMessage(JSON.stringify({server:field('server').value.trim(),zoom:parseInt(field('zoom').value,10),maximized:field('maximized').checked,remember:field('remember').checked}));
+};
+</script>
+</html>

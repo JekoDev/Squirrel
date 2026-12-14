@@ -1,0 +1,27 @@
+.mail-trigger {
+  position:relative;display:grid;place-items:center;min-width:32px;height:34px;
+  background:transparent;border:1px solid var(--border);border-radius:10px;color:var(--text-primary);cursor:pointer;
+}
+.mail-trigger span { position:absolute;right:-5px;top:-6px;padding:2px 5px;background:var(--leaf,#126149);color:white;border-radius:20px;font-size:11px; }
+.mail-trigger.urgent span,.mail-alert { background:#a02331;color:white; }
+.mail-alert { position:fixed;top:75px;right:12px;z-index:90;border:0;border-radius:12px;padding:10px 16px;box-shadow:0 6px 24px #50111d33;cursor:pointer;font-weight:650; }
+.mail-dialog { background:var(--surface);color:var(--text-primary);width:min(580px,94vw);max-width:94vw;max-height:88dvh;margin:auto;padding:20px;border:1px solid var(--border);border-radius:20px;box-shadow:0 20px 70px #06281d33;font-size:14px;overflow-wrap:anywhere; }
+.mail-dialog::backdrop { background:#041b16a6; }
+.mail-dialog header,.mail-dialog nav { display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin-bottom:12px; }
+.mail-dialog h2 { margin:0;font-size:20px; }
+.mail-dialog nav button { background:var(--surface-muted);border:1px solid var(--border);border-radius:10px;padding:10px;flex:1;cursor:pointer;color:inherit; }
+.mail-dialog nav button[aria-pressed=true] { background:#14533c;color:white; }
+.mail-dialog article { border:1px solid var(--border);border-radius:12px;margin:12px 0;padding:14px; }
+.mail-dialog article.emergency { border:2px solid #c43847; }
+.mail-dialog article p { white-space:pre-wrap;line-height:1.55; }
+.mail-dialog small,.mail-dialog time { font-size:12px;color:var(--text-secondary); }
+.mail-dialog fieldset { border:0;padding:0;min-width:0;margin:0; }
+.mail-dialog label { display:block;margin-block:14px; }
+.mail-dialog select,.mail-dialog textarea { display:block;margin-top:6px;width:100%;font-size:16px;border:1px solid var(--border);border-radius:10px;background:var(--surface-muted);color:inherit;padding:10px; }
+.mail-dialog select[multiple] { height:8rem; }
+.mail-dialog input[type=checkbox] { width:18px;height:18px;vertical-align:middle;margin-right:.5rem; }
+.mail-dialog .button { margin:.25rem .25rem .25rem 0;font-size:13px;min-height:36px; }
+@media(max-width:620px) {
+  .mail-dialog { padding:14px; }
+  .mail-dialog nav button { padding:9px 5px;font-size:12px; }
+}

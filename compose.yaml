@@ -1,0 +1,46 @@
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    env_file:
+      - .env
+    environment:
+      SQUIRREL_HOST: 0.0.0.0
+      SQUIRREL_PORT: "3001"
+      SQUIRREL_CONTAINER_MODE: "true"
+      SQUIRREL_DB_PATH: /data/squirrel.sqlite
+    ports:
+      - "127.0.0.1:${SQUIRREL_HOST_PORT:-3001}:3001"
+    volumes:
+      - squirrel-data:/data
+    restart: unless-stopped
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3001/api/v1/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 30s
+
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: ["corepack", "pnpm", "worker"]
+    env_file:
+      - .env
+    environment:
+      SQUIRREL_DB_PATH: /data/squirrel.sqlite
+    volumes:
+      - squirrel-data:/data
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  squirrel-data:

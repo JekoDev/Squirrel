@@ -1,0 +1,1377 @@
+{
+  "version": 1,
+  "runId": "2026-12-13T23-26-35.496Z",
+  "hashes": {
+    "benchmarks/warehouse-v1.json": "c0ae6ecc780f185500be2db6c7779aad628cc4f69675d8c6537b1f75cd3e08a2",
+    "scripts/benchmark-brain.mjs": "42b4718f14b31e7b869082905e5eb03f5f1935ed10e3c49564f38c9ea542df35",
+    "scripts/benchmark-runtime.mjs": "dfa62270887efa8307d48a9ebab40e54b0f029870691247b3790046ae8eb3a77",
+    "scripts/score-brain.mjs": "6f9f6ff4a341298637797f5f0b09b02b62e4884229d346ae572a2bc30984e0e8",
+    "apps/api/src/server.ts": "3bde247c60af8f7e4160ef56a69fc51de3dfd6ff5b181df59c3df36a44d425a2",
+    "apps/api/src/brain-service.ts": "2da60a27f45e05b683b85db16cb95f8a99f34d8975e795c61c22e20e1d826b05",
+    "packages/brain/src/index.ts": "7648b1bcdc75c971bdca1c2e5c6d46821dcbe72c428021443740da5eb5382729",
+    "packages/db/src/index.ts": "48445f0a0857f8a917b4a35c3bd94ce4178d89f81b336648b6ee6b874bb4b427",
+    "pnpm-lock.yaml": "22a715a129dd944f43a4a50577a2be5e8bd2728b5ecbee7902151fe640a42f09"
+  },
+  "config": {
+    "profile": "vulkan8",
+    "model": {
+      "file": "gemma-4-E2B-it-Q4_K_M.gguf",
+      "bytes": 3427880384,
+      "sha256": "71e6e8cb64a76da1a734fb8f6ba389d2784950d9902f5e87244fca0a15190c94"
+    },
+    "runtime": "version: 0.1.1-dev (build 10472, commit 60eeeb608)\r\nbuilt with Clang 20.1.8 for Windows x86_64",
+    "options": [
+      "--offline",
+      "--alias",
+      "squirrel-bench",
+      "--no-webui",
+      "--no-slots",
+      "--no-mmproj",
+      "--device",
+      "Vulkan0",
+      "-ngl",
+      "8",
+      "--threads",
+      "8",
+      "--threads-batch",
+      "8",
+      "--parallel",
+      "1",
+      "--ctx-size",
+      "4096",
+      "--cache-ram",
+      "0",
+      "--no-cache-prompt",
+      "--seed",
+      "42",
+      "--reasoning",
+      "off",
+      "--jinja",
+      "--verbosity",
+      "4",
+      "--log-colors",
+      "off"
+    ],
+    "platform": "win32",
+    "release": "10.0.26300",
+    "arch": "x64",
+    "cpu": "Intel(R) Core(TM) i7-14700K",
+    "logicalCpus": 16,
+    "ramBytes": 68419145728,
+    "node": "v24.13.1",
+    "gpu": {
+      "name": "NVIDIA GeForce RTX 4060 Ti",
+      "driver": "617.42",
+      "totalMiB": 8188,
+      "freeBeforeMiB": 2924,
+      "peakDeviceUsedMiB": 6876,
+      "samples": 165,
+      "intervalMs": 500,
+      "reportedBuffers": [
+        {
+          "kind": "model",
+          "mib": 588.76
+        },
+        {
+          "kind": "compute",
+          "mib": 126
+        }
+      ],
+      "offloadedLayers": 8
+    },
+    "startupMs": 5827,
+    "temperature": 0,
+    "maxTokens": 800,
+    "requestTimeoutMs": 30000,
+    "retries": 0,
+    "serverPeakWorkingSetBytes": 2087002112,
+    "serverCpuSeconds": 336.453125
+  },
+  "rounds": 1,
+  "results": [
+    {
+      "round": 1,
+      "id": "sku-de",
+      "ms": 26626,
+      "status": 200,
+      "code": null,
+      "answer": "Der Artikel mit der SKU MOSS-001 heißt Forest Moss Planter.",
+      "renderer": null,
+      "used": [
+        "products.search"
+      ],
+      "unchanged": true,
+      "predictions": [
+        {
+          "mode": "squirrel",
+          "offered": [
+            "help.search",
+            "products.search"
+          ],
+          "promptDigest": "19f100a432f20054eb32533ec5f321e59c31d46baf27f7a3463bc44304572991",
+          "status": 200,
+          "message": {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [
+              {
+                "type": "function",
+                "function": {
+                  "name": "products.search",
+                  "arguments": "{\"query\":\"MOSS-001\"}"
+                },
+                "id": "NQSp00Z9tKOIU642664MTjl2zEvwXxcU"
+              }
+            ]
+          },
+          "finish": "tool_calls",
+          "usage": {
+            "completion_tokens": 20,
+            "prompt_tokens": 485,
+            "total_tokens": 505,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          },
+          "timings": {
+            "cache_n": 0,
+            "prompt_n": 485,
+            "prompt_ms": 24097.767,
+            "prompt_per_token_ms": 49.6861175257732,
+            "prompt_per_second": 20.126346146512248,
+            "predicted_n": 20,
+            "predicted_ms": 963.304,
+            "predicted_per_token_ms": 50.700210526315786,
+            "predicted_per_second": 19.723783976813134
+          },
+          "ms": 25070
+        },
+        {
+          "mode": "squirrel",
+          "offered": [],
+          "promptDigest": "66a24ba87303aab2a1d9478b9ff063685c6672c5505d1f7ee9ba5db14819597a",
+          "status": 200,
+          "message": {
+            "role": "assistant",
+            "content": "Der Artikel mit der SKU MOSS-001 heißt Forest Moss Planter."
+          },
+          "finish": "stop",
+          "usage": {
+            "completion_tokens": 18,
+            "prompt_tokens": 402,
+            "total_tokens": 420,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          },
+          "timings": {
+            "cache_n": 0,
+            "prompt_n": 402,
+            "prompt_ms": 1070.202,
+            "prompt_per_token_ms": 2.6621940298507463,
+            "prompt_per_second": 375.6300212483251,
+            "predicted_n": 18,
+            "predicted_ms": 470.148,
+            "predicted_per_token_ms": 27.655764705882355,
+            "predicted_per_second": 36.158826582267714
+          },
+          "ms": 1548
+        },
+        {
+          "mode": "prompt-only",
+          "offered": [
+            "help.search",
+            "products.search"
+          ],
+          "promptDigest": "d0bf1fc42da96177bc87d9672880c6de2580ee5405c5a03ce1cfa098a4332577",
+          "status": 200,
+          "message": {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [
+              {
+                "type": "function",
+                "function": {
+                  "name": "products.search",
+                  "arguments": "{\"query\":\"MOSS-001\"}"
+                },
+                "id": "BKWvEiWnYSHTPg5oYlf2nanniQkadUMt"
+              }
+            ]
+          },
+          "finish": "tool_calls",
+          "usage": {
+            "completion_tokens": 20,
+            "prompt_tokens": 171,
+            "total_tokens": 191,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          },
+          "timings": {
+            "cache_n": 0,
+            "prompt_n": 171,
+            "prompt_ms": 10529.777,
+            "prompt_per_token_ms": 61.5776432748538,
+            "prompt_per_second": 16.239660156145757,
+            "predicted_n": 20,
+            "predicted_ms": 559.238,
+            "predicted_per_token_ms": 29.433578947368424,
+            "predicted_per_second": 33.9748014262264
+          },
+          "ms": 11095
+        }
+      ]
+    },
+    {
+      "round": 1,
+      "id": "sku-en",
+      "ms": 2395,
+      "status": 200,
+      "code": null,
+      "answer": "The product name for SKU SPROUT-024 is Seedling Tray · 24 cell.",
+      "renderer": null,
+      "used": [
+        "products.search"
+      ],
+      "unchanged": true,
+      "predictions": [
+        {
+          "mode": "squirrel",
+          "offered": [
+            "products.search",
+            "help.search"
+          ],
+          "promptDigest": "8cb5140f6b9ecb8fe290f0cfb7dc68d8c6dd86e92c9bdd2a93a72b6601316f86",
+          "status": 200,
+          "message": {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [
+              {
+                "type": "function",
+                "function": {
+                  "name": "products.search",
+                  "arguments": "{\"query\":\"SPROUT-024\"}"
+                },
+                "id": "ZON7iwlqE3rhfrSCzXeYqGh7Wr8Vmx0s"
+              }
+            ]
+          },
+          "finish": "tool_calls",
+          "usage": {
+            "completion_tokens": 21,
+            "prompt_tokens": 485,
+            "total_tokens": 506,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          },
+          "timings": {
+            "cache_n": 0,
+            "prompt_n": 485,
+            "prompt_ms": 648.377,
+            "prompt_per_token_ms": 1.3368597938144329,
+            "prompt_per_second": 748.0215985452909,
+            "predicted_n": 21,
+            "predicted_ms": 677.067,
+            "predicted_per_token_ms": 33.85335,
+            "predicted_per_second": 29.53917411423094
+          },
+          "ms": 1333
+        },
+        {
+          "mode": "squirrel",
+          "offered": [],
+          "promptDigest": "07605b6b3dd4ebdd7d53bd4cde078b3f60d59218a33a09a79a6975848ade1515",
+          "status": 200,
+          "message": {
+            "role": "assistant",
+            "content": "The product name for SKU SPROUT-024 is Seedling Tray · 24 cell."
+          },
+          "finish": "stop",
+          "usage": {
+            "completion_tokens": 23,
+            "prompt_tokens": 407,
+            "total_tokens": 430,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          },
+          "timings": {
+            "cache_n": 0,
+            "prompt_n": 407,
+            "prompt_ms": 446.39,
+            "prompt_per_token_ms": 1.0967813267813267,
+            "prompt_per_second": 911.7587759582428,
+            "predicted_n": 23,
+            "predicted_ms": 602.383,
+            "predicted_per_token_ms": 27.381045454545458,
+            "predicted_per_second": 36.521614985814665
+          },
+          "ms": 1057
+        },
+        {
+          "mode": "prompt-only",
+          "offered": [
+            "products.search",
+            "help.search"
+          ],
+          "promptDigest": "da12ef6e08327a81b64bbc60d9c921e654a634e96f67eb1eb1a980b126466e3d",
+          "status": 200,
+          "message": {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [
+              {
+                "type": "function",
+                "function": {
+                  "name": "products.search",
+                  "arguments": "{\"query\":\"SPROUT-024\"}"
+                },
+                "id": "qRujf2TBI6gYKQBpPnCIGgXFihW7K4oe"
+              }
+            ]
+          },
+          "finish": "tool_calls",
+          "usage": {
+            "completion_tokens": 21,
+            "prompt_tokens": 171,
+            "total_tokens": 192,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          },
+          "timings": {
+            "cache_n": 0,
+            "prompt_n": 171,
+            "prompt_ms": 396.479,
+            "prompt_per_token_ms": 2.3185906432748538,
+            "prompt_per_second": 431.2964873297199,
+            "predicted_n": 21,
+            "predicted_ms": 513.141,
+            "predicted_per_token_ms": 25.657049999999998,
+            "predicted_per_second": 38.975642172424344
+          },
+          "ms": 916
+        }
+      ]
+    },
+    {
+      "round": 1,
+      "id": "stock-de",
+      "ms": 4444,
+      "status": 200,
+      "code": null,
+      "answer": "Der Bestand von MOSS-001 je Lagerplatz ist wie folgt:\n\n*   Lagerplatz A-01-01: 34\n*   Lagerplatz A-02-01: 11\n*   Lagerplatz QA-01: 0\n*   Lagerplatz RCV-01: 0\n*   Lagerplatz SHP-01: 0",
+      "renderer": null,
+      "used": [
+        "inventory.search"
+      ],
+      "unchanged": true,
+      "predictions": [
+        {
+          "mode": "squirrel",
+          "offered": [
+            "inventory.search",
+            "help.search"
+          ],
+          "promptDigest": "b9043976faaf3269fee34a2ce9124cb9cddbb6950b295341028ce623956f8f1f",
+          "status": 200,
+          "message": {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [
+              {
+                "type": "function",
+                "function": {
+                  "name": "inventory.search",
+                  "arguments": "{\"query\":\"MOSS-001\"}"
+                },
+                "id": "f4CYaXN6BrAFybm0u4ur1KLj32lApIcv"
+              }
+            ]
+          },
+          "finish": "tool_calls",
+          "usage": {
+            "completion_tokens": 20,
+            "prompt_tokens": 476,
+            "total_tokens": 496,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          },
+          "timings": {
+            "cache_n": 0,
+            "prompt_n": 476,
+            "prompt_ms": 466.447,
+            "prompt_per_token_ms": 0.9799306722689076,
+            "prompt_per_second": 1020.4803546812392,
+            "predicted_n": 20,
+            "predicted_ms": 513.026,
+            "predicted_per_token_ms": 27.00136842105263,
+            "predicted_per_second": 37.03516001138345
+          },
+          "ms": 987
+        },
+        {
+          "mode": "squirrel",
+          "offered": [],
+          "promptDigest": "1cd455582d881cbb69dbed60dbd0bd6044c8f3acf5b10e2b18802ef1366f6bd8",
+          "status": 200,
+          "message": {
+            "role": "assistant",
+            "content": "Der Bestand von MOSS-001 je Lagerplatz ist wie folgt:\n\n*   Lagerplatz A-01-01: 34\n*   Lagerplatz A-02-01: 11\n*   Lagerplatz QA-01: 0\n*   Lagerplatz RCV-01: 0\n*   Lagerplatz SHP-01: 0"
+          },
+          "finish": "stop",
+          "usage": {
+            "completion_tokens": 92,
+            "prompt_tokens": 619,
+            "total_tokens": 711,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          },
+          "timings": {
+            "cache_n": 0,
+            "prompt_n": 619,
+            "prompt_ms": 648.166,
+            "prompt_per_token_ms": 1.0471179321486268,
+            "prompt_per_second": 955.0022679375345,
+            "predicted_n": 92,
+            "predicted_ms": 2794.556,
+            "predicted_per_token_ms": 30.709406593406595,
+            "predicted_per_second": 32.56331238307624
+          },
+          "ms": 3449
+        },
+        {
+          "mode": "prompt-only",
+          "offered": [
+            "inventory.search",
+            "help.search"
+          ],
+          "promptDigest": "e3225cd6bd7f0f6f63fe32f86e3e0f21326be837307b70791e3edb280395395c",
+          "status": 200,
+          "message": {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [
+              {
+                "type": "function",
+                "function": {
+                  "name": "inventory.search",
+                  "arguments": "{\"query\":\"MOSS-001\"}"
+                },
+                "id": "8VmbesrPaOVnSGGMHmPVgGjqsCaMgXeh"
+              }
+            ]
+          },
+          "finish": "tool_calls",
+          "usage": {
+            "completion_tokens": 20,
+            "prompt_tokens": 162,
+            "total_tokens": 182,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          },
+          "timings": {
+            "cache_n": 0,
+            "prompt_n": 162,
+            "prompt_ms": 432.501,
+            "prompt_per_token_ms": 2.669759259259259,
+            "prompt_per_second": 374.5656079407909,
+            "predicted_n": 20,
+            "predicted_ms": 481.313,
+            "predicted_per_token_ms": 25.332263157894737,
+            "predicted_per_second": 39.47535179810228
+          },
+          "ms": 920
+        }
+      ]
+    },
+    {
+      "round": 1,
+      "id": "stock-en",
+      "ms": 5118,
+      "status": 200,
+      "code": null,
+      "answer": "I found the following stock for SOIL-010:\n\n*   **Location A-01-01 (WH-MAIN):** 29 bags on hand\n*   **Location A-02-01 (WH-MAIN):** 6 bags on hand\n*   **Location QA-01 (WH-MAIN):** 0 bags on hand\n*   **Location RCV-01 (WH-MAIN):** 0 bags on hand\n*   **Location SHP-01 (WH-MAIN):** 0 bags on hand",
+      "renderer": null,
+      "used": [
+        "inventory.search"
+      ],
+      "unchanged": true,
+      "predictions": [
+        {
+          "mode": "squirrel",
+          "offered": [
+            "help.search",
+            "inventory.search"
+          ],
+          "promptDigest": "f96371af3c47671d8e3865971bfd58d4a535d069357ee53bb8a7bf93c01bc0cb",
+          "status": 200,
+          "message": {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [
+              {
+                "type": "function",
+                "function": {
+                  "name": "inventory.search",
+                  "arguments": "{\"query\":\"SOIL-010\"}"
+                },
+                "id": "ih5rWVMReffOPMIuWdyDcRkOCKC4qLxo"
+              }
+            ]
+          },
+          "finish": "tool_calls",
+          "usage": {
+            "completion_tokens": 20,
+            "prompt_tokens": 479,
+            "total_tokens": 499,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          },
+          "timings": {
+            "cache_n": 0,
+            "prompt_n": 479,
+            "prompt_ms": 502.978,
+            "prompt_per_token_ms": 1.0500584551148227,
+            "prompt_per_second": 952.3279348202108,
+            "predicted_n": 20,
+            "predicted_ms": 551.421,
+            "predicted_per_token_ms": 29.022157894736846,
+            "predicted_per_second": 34.45643165566781
+          },
+          "ms": 1062
+        },
+        {
+          "mode": "squirrel",
+          "offered": [],
+          "promptDigest": "a5bbe53a684816e7c12bc1dff60f984fdcd2a4c83e0b4c7f5f610a86cd48ae0e",
+          "status": 200,
+          "message": {
+            "role": "assistant",
+            "content": "I found the following stock for SOIL-010:\n\n*   **Location A-01-01 (WH-MAIN):** 29 bags on hand\n*   **Location A-02-01 (WH-MAIN):** 6 bags on hand\n*   **Location QA-01 (WH-MAIN):** 0 bags on hand\n*   **Location RCV-01 (WH-MAIN):** 0 bags on hand\n*   **Location SHP-01 (WH-MAIN):** 0 bags on hand"
+          },
+          "finish": "stop",
+          "usage": {
+            "completion_tokens": 123,
+            "prompt_tokens": 646,
+            "total_tokens": 769,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          },
+          "timings": {
+            "cache_n": 0,
+            "prompt_n": 646,
+            "prompt_ms": 634.292,
+            "prompt_per_token_ms": 0.9818761609907121,
+            "prompt_per_second": 1018.4583756377189,
+            "predicted_n": 123,
+            "predicted_ms": 3410.868,
+            "predicted_per_token_ms": 27.957934426229507,
+            "predicted_per_second": 35.76802151241267
+          },
+          "ms": 4052
+        },
+        {
+          "mode": "prompt-only",
+          "offered": [
+            "help.search",
+            "inventory.search"
+          ],
+          "promptDigest": "59a1688dbae77f9a2e74b05d061b609fe7e321b9a900d75f8262f0d8b1757a7a",
+          "status": 200,
+          "message": {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [
+              {
+                "type": "function",
+                "function": {
+                  "name": "inventory.search",
+                  "arguments": "{\"query\":\"SOIL-010\"}"
+                },
+                "id": "Yz7hCijh7Xn0dBKGBNhLfs8Bbuc4UZQs"
+              }
+            ]
+          },
+          "finish": "tool_calls",
+          "usage": {
+            "completion_tokens": 20,
+            "prompt_tokens": 165,
+            "total_tokens": 185,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          },
+          "timings": {
+            "cache_n": 0,
+            "prompt_n": 165,
+            "prompt_ms": 444.817,
+            "prompt_per_token_ms": 2.6958606060606063,
+            "prompt_per_second": 370.93906033267615,
+            "predicted_n": 20,
+            "predicted_ms": 518.171,
+            "predicted_per_token_ms": 27.272157894736846,
+            "predicted_per_second": 36.66743217972445
+          },
+          "ms": 970
+        }
+      ]
+    },
+    {
+      "round": 1,
+      "id": "summary-de",
+      "ms": 1199,
+      "status": 200,
+      "code": null,
+      "answer": "1",
+      "renderer": null,
+      "used": [
+        "inventory.summary"
+      ],
+      "unchanged": true,
+      "predictions": [
+        {
+          "mode": "squirrel",
+          "offered": [
+            "help.search",
+            "inventory.summary"
+          ],
+          "promptDigest": "c094860111583891fb901d5393bdc38286e9f6d8c86584dbfd7b796ee7192606",
+          "status": 200,
+          "message": {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [
+              {
+                "type": "function",
+                "function": {
+                  "name": "inventory.summary",
+                  "arguments": "{}"
+                },
+                "id": "sGRfOwJEo4WF8Vxt0TZXM64Foz6bueUN"
+              }
+            ]
+          },
+          "finish": "tool_calls",
+          "usage": {
+            "completion_tokens": 9,
+            "prompt_tokens": 476,
+            "total_tokens": 485,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          },
+          "timings": {
+            "cache_n": 0,
+            "prompt_n": 476,
+            "prompt_ms": 493.087,
+            "prompt_per_token_ms": 1.0358970588235294,
+            "prompt_per_second": 965.3468860464785,
+            "predicted_n": 9,
+            "predicted_ms": 214.558,
+            "predicted_per_token_ms": 26.81975,
+            "predicted_per_second": 37.28595531278256
+          },
+          "ms": 714
+        },
+        {
+          "mode": "squirrel",
+          "offered": [],
+          "promptDigest": "8531dc9aa6674ec98bef21988417b498b8a0a76dee786c3d4d8b9101d878dcab",
+          "status": 200,
+          "message": {
+            "role": "assistant",
+            "content": "1"
+          },
+          "finish": "stop",
+          "usage": {
+            "completion_tokens": 2,
+            "prompt_tokens": 418,
+            "total_tokens": 420,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          },
+          "timings": {
+            "cache_n": 0,
+            "prompt_n": 418,
+            "prompt_ms": 445.386,
+            "prompt_per_token_ms": 1.0655167464114834,
+            "prompt_per_second": 938.5117628304436,
+            "predicted_n": 2,
+            "predicted_ms": 27.768,
+            "predicted_per_token_ms": 27.768,
+            "predicted_per_second": 36.01267646211466
+          },
+          "ms": 480
+        },
+        {
+          "mode": "prompt-only",
+          "offered": [
+            "help.search",
+            "inventory.summary"
+          ],
+          "promptDigest": "91831dedf3b3c235b011c8fbf6d816a1bcafb41934915e485a03c0636c80cf3f",
+          "status": 200,
+          "message": {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [
+              {
+                "type": "function",
+                "function": {
+                  "name": "inventory.summary",
+                  "arguments": "{}"
+                },
+                "id": "IpHlVUz7wxC1azgoRh4PN1kwGdPzCC1k"
+              }
+            ]
+          },
+          "finish": "tool_calls",
+          "usage": {
+            "completion_tokens": 9,
+            "prompt_tokens": 162,
+            "total_tokens": 171,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          },
+          "timings": {
+            "cache_n": 0,
+            "prompt_n": 162,
+            "prompt_ms": 416.454,
+            "prompt_per_token_ms": 2.5707037037037037,
+            "prompt_per_second": 388.99854485729514,
+            "predicted_n": 9,
+            "predicted_ms": 198.907,
+            "predicted_per_token_ms": 24.863375,
+            "predicted_per_second": 40.2198012136325
+          },
+          "ms": 620
+        }
+      ]
+    },
+    {
+      "round": 1,
+      "id": "period-en",
+      "ms": 2257,
+      "status": 422,
+      "code": "AI_TOOL_ARGUMENTS_INVALID",
+      "answer": null,
+      "renderer": null,
+      "used": [],
+      "unchanged": true,
+      "predictions": [
+        {
+          "mode": "squirrel",
+          "offered": [
+            "help.search",
+            "reports.movements"
+          ],
+          "promptDigest": "f966d4bc803081c0cf752c81ca48c447bae224bf188f3f7cb25c2dc7def7f250",
+          "status": 200,
+          "message": {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [
+              {
+                "type": "function",
+                "function": {
+                  "name": "reports.movements",
+                  "arguments": "{\"from\":\"2001-02-01\",\"to\":\"2001-02-05\",\"warehouseCode\":\"WH-MAIN\"}"
+                },
+                "id": "DEaiKZJpMBsP8r8Q2lXvbnKgv4V6pNIv"
+              }
+            ]
+          },
+          "finish": "tool_calls",
+          "usage": {
+            "completion_tokens": 49,
+            "prompt_tokens": 623,
+            "total_tokens": 672,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          },
+          "timings": {
+            "cache_n": 0,
+            "prompt_n": 623,
+            "prompt_ms": 946.94,
+            "prompt_per_token_ms": 1.5199678972712682,
+            "prompt_per_second": 657.9086320147,
+            "predicted_n": 49,
+            "predicted_ms": 1297.921,
+            "predicted_per_token_ms": 27.040020833333333,
+            "predicted_per_second": 36.982220027258975
+          },
+          "ms": 2254
+        },
+        {
+          "mode": "prompt-only",
+          "offered": [
+            "help.search",
+            "reports.movements"
+          ],
+          "promptDigest": "85c9d5a4ff5fedc6c2a6d8adb94d1e4c3b81dd79ae044148568dfa8c0f38b5ad",
+          "status": 200,
+          "message": {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [
+              {
+                "type": "function",
+                "function": {
+                  "name": "reports.movements",
+                  "arguments": "{\"from\":\"2001-02-01\",\"to\":\"2001-02-05\",\"warehouseCode\":\"WH-MAIN\"}"
+                },
+                "id": "eKAUty4ouRUVUkk9z5pLKgLU7kmAsTMk"
+              }
+            ]
+          },
+          "finish": "tool_calls",
+          "usage": {
+            "completion_tokens": 49,
+            "prompt_tokens": 309,
+            "total_tokens": 358,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          },
+          "timings": {
+            "cache_n": 0,
+            "prompt_n": 309,
+            "prompt_ms": 439.796,
+            "prompt_per_token_ms": 1.4232880258899676,
+            "prompt_per_second": 702.5984774759206,
+            "predicted_n": 49,
+            "predicted_ms": 1288.957,
+            "predicted_per_token_ms": 26.853270833333337,
+            "predicted_per_second": 37.239411400069976
+          },
+          "ms": 1737
+        }
+      ]
+    },
+    {
+      "round": 1,
+      "id": "lot-de",
+      "ms": 3953,
+      "status": 404,
+      "code": "RECALL_TRACE_NOT_FOUND",
+      "answer": null,
+      "renderer": null,
+      "used": [],
+      "unchanged": true,
+      "predictions": [
+        {
+          "mode": "squirrel",
+          "offered": [
+            "inventory.trace",
+            "help.search"
+          ],
+          "promptDigest": "8c1b5231103bb0f910bf80329d38b4b8cb62b736a9ea0f91703d26b92cae1ddd",
+          "status": 200,
+          "message": {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [
+              {
+                "type": "function",
+                "function": {
+                  "name": "inventory.trace",
+                  "arguments": "{\"lotCode\":\"BATCH-404\",\"sku\":\"MOSS-001\"}"
+                },
+                "id": "j4Q519vUGJBX5wWF1Q32oN2xxgfdq9jh"
+              }
+            ]
+          },
+          "finish": "tool_calls",
+          "usage": {
+            "completion_tokens": 31,
+            "prompt_tokens": 522,
+            "total_tokens": 553,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          },
+          "timings": {
+            "cache_n": 0,
+            "prompt_n": 522,
+            "prompt_ms": 2358.942,
+            "prompt_per_token_ms": 4.519045977011494,
+            "prompt_per_second": 221.28564415742312,
+            "predicted_n": 31,
+            "predicted_ms": 1582.883,
+            "predicted_per_token_ms": 52.76276666666667,
+            "predicted_per_second": 18.952758984713334
+          },
+          "ms": 3950
+        },
+        {
+          "mode": "prompt-only",
+          "offered": [
+            "inventory.trace",
+            "help.search"
+          ],
+          "promptDigest": "fd6acc764cbd9d22b49bea49ea2ebd44db087d350b552917dfbe75d4f2ddf7cd",
+          "status": 200,
+          "message": {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [
+              {
+                "type": "function",
+                "function": {
+                  "name": "inventory.trace",
+                  "arguments": "{\"lotCode\":\"BATCH-404\",\"sku\":\"MOSS-001\"}"
+                },
+                "id": "I3cl5F5WOHX17yHNUBoDzwgjm5Y3mfsC"
+              }
+            ]
+          },
+          "finish": "tool_calls",
+          "usage": {
+            "completion_tokens": 31,
+            "prompt_tokens": 208,
+            "total_tokens": 239,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          },
+          "timings": {
+            "cache_n": 0,
+            "prompt_n": 208,
+            "prompt_ms": 1232.056,
+            "prompt_per_token_ms": 5.923346153846154,
+            "prompt_per_second": 168.8234950359399,
+            "predicted_n": 31,
+            "predicted_ms": 938.051,
+            "predicted_per_token_ms": 31.26836666666667,
+            "predicted_per_second": 31.981203580615553
+          },
+          "ms": 2180
+        }
+      ]
+    },
+    {
+      "round": 1,
+      "id": "multi-en",
+      "ms": 2476,
+      "status": 200,
+      "code": null,
+      "answer": "Warehouse / location · On hand / reserved / available\nMOSS-001\nWH-MAIN / A-01-01 · 34 / 0 / 34 each\nWH-MAIN / A-02-01 · 11 / 3 / 8 each\nWH-MAIN / QA-01 · 0 / 0 / 0 each\nWH-MAIN / RCV-01 · 0 / 0 / 0 each\nWH-MAIN / SHP-01 · 0 / 0 / 0 each\nSOIL-010\nWH-MAIN / A-01-01 · 29 / 0 / 29 bag\nWH-MAIN / A-02-01 · 6 / 0 / 6 bag\nWH-MAIN / QA-01 · 0 / 0 / 0 bag\nWH-MAIN / RCV-01 · 0 / 0 / 0 bag\nWH-MAIN / SHP-01 · 0 / 0 / 0 bag",
+      "renderer": "stock-pair",
+      "used": [
+        "inventory.search",
+        "inventory.search"
+      ],
+      "unchanged": true,
+      "predictions": [
+        {
+          "mode": "squirrel",
+          "offered": [
+            "help.search",
+            "inventory.search"
+          ],
+          "promptDigest": "e1f0a238df79cf8d92f6585aa85651cdddd10518073a65ee59986c29d7e32bfe",
+          "status": 200,
+          "message": {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [
+              {
+                "type": "function",
+                "function": {
+                  "name": "inventory.search",
+                  "arguments": "{\"query\":\"MOSS-001\"}"
+                },
+                "id": "XAARQfUw8HIpQxS3HNswuEbh30byWSVv"
+              },
+              {
+                "type": "function",
+                "function": {
+                  "name": "inventory.search",
+                  "arguments": "{\"query\":\"SOIL-010\"}"
+                },
+                "id": "c1HzuUpUJjBtx3HIYs9GxZ2DHBZYANpW"
+              }
+            ]
+          },
+          "finish": "tool_calls",
+          "usage": {
+            "completion_tokens": 39,
+            "prompt_tokens": 487,
+            "total_tokens": 526,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          },
+          "timings": {
+            "cache_n": 0,
+            "prompt_n": 487,
+            "prompt_ms": 1449.802,
+            "prompt_per_token_ms": 2.977006160164271,
+            "prompt_per_second": 335.90793777357186,
+            "predicted_n": 39,
+            "predicted_ms": 1012.985,
+            "predicted_per_token_ms": 26.6575,
+            "predicted_per_second": 37.512895057676076
+          },
+          "ms": 2471
+        },
+        {
+          "mode": "prompt-only",
+          "offered": [
+            "help.search",
+            "inventory.search"
+          ],
+          "promptDigest": "c75459419bade3b334dd5d01b80b765ff43c75bb62984cd97a600f28ae50ede5",
+          "status": 200,
+          "message": {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [
+              {
+                "type": "function",
+                "function": {
+                  "name": "inventory.search",
+                  "arguments": "{\"query\":\"MOSS-001\"}"
+                },
+                "id": "vbzCrIkzH4Ee3Xksr2dSaL0w85gDFhZW"
+              },
+              {
+                "type": "function",
+                "function": {
+                  "name": "inventory.search",
+                  "arguments": "{\"query\":\"SOIL-010\"}"
+                },
+                "id": "ICocTrRkKvnPlPUsX1Ru0xh2p0EsWTFw"
+              }
+            ]
+          },
+          "finish": "tool_calls",
+          "usage": {
+            "completion_tokens": 39,
+            "prompt_tokens": 173,
+            "total_tokens": 212,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          },
+          "timings": {
+            "cache_n": 0,
+            "prompt_n": 173,
+            "prompt_ms": 528.634,
+            "prompt_per_token_ms": 3.0556878612716765,
+            "prompt_per_second": 327.2585569600139,
+            "predicted_n": 39,
+            "predicted_ms": 993.939,
+            "predicted_per_token_ms": 26.15628947368421,
+            "predicted_per_second": 38.23172246989
+          },
+          "ms": 1529
+        }
+      ]
+    },
+    {
+      "round": 1,
+      "id": "ambiguous-de",
+      "ms": 2820,
+      "status": 200,
+      "code": null,
+      "answer": "Ich habe zwei Artikel in der Kategorie Planters gefunden:\n\n1. SKU: POT-002, Name: Clay Planter\n2. SKU: MOSS-001, Name: Forest Moss Planter\n\nWelchen dieser Artikel meinten Sie?",
+      "renderer": null,
+      "used": [
+        "products.search"
+      ],
+      "unchanged": true,
+      "predictions": [
+        {
+          "mode": "squirrel",
+          "offered": [
+            "help.search",
+            "products.search"
+          ],
+          "promptDigest": "f51a7741ec45e4b19fa6dd5fbc0e338ca85b2f9c82bb61883d294f86fb270788",
+          "status": 200,
+          "message": {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [
+              {
+                "type": "function",
+                "function": {
+                  "name": "products.search",
+                  "arguments": "{\"query\":\"Planters\"}"
+                },
+                "id": "FgkaTBVkLTPGTRGj4LoA9HhedESpkkJ7"
+              }
+            ]
+          },
+          "finish": "tool_calls",
+          "usage": {
+            "completion_tokens": 16,
+            "prompt_tokens": 493,
+            "total_tokens": 509,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          },
+          "timings": {
+            "cache_n": 0,
+            "prompt_n": 493,
+            "prompt_ms": 540.812,
+            "prompt_per_token_ms": 1.0969817444219068,
+            "prompt_per_second": 911.5921983979645,
+            "predicted_n": 16,
+            "predicted_ms": 376.704,
+            "predicted_per_token_ms": 25.1136,
+            "predicted_per_second": 39.8190621814475
+          },
+          "ms": 924
+        },
+        {
+          "mode": "squirrel",
+          "offered": [],
+          "promptDigest": "62328636d7199aa4052e8cad10d65d284d9808b230d30480a80eed2e1cd0f7c5",
+          "status": 200,
+          "message": {
+            "role": "assistant",
+            "content": "Ich habe zwei Artikel in der Kategorie Planters gefunden:\n\n1. SKU: POT-002, Name: Clay Planter\n2. SKU: MOSS-001, Name: Forest Moss Planter\n\nWelchen dieser Artikel meinten Sie?"
+          },
+          "finish": "stop",
+          "usage": {
+            "completion_tokens": 55,
+            "prompt_tokens": 429,
+            "total_tokens": 484,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          },
+          "timings": {
+            "cache_n": 0,
+            "prompt_n": 429,
+            "prompt_ms": 429.808,
+            "prompt_per_token_ms": 1.00188344988345,
+            "prompt_per_second": 998.1200908312549,
+            "predicted_n": 55,
+            "predicted_ms": 1451.892,
+            "predicted_per_token_ms": 26.88688888888889,
+            "predicted_per_second": 37.19284905488838
+          },
+          "ms": 1888
+        },
+        {
+          "mode": "prompt-only",
+          "offered": [
+            "help.search",
+            "products.search"
+          ],
+          "promptDigest": "c60a3084ffbe437872246322b2d3454011350917e270f7c0e68a520ca3450c69",
+          "status": 200,
+          "message": {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [
+              {
+                "type": "function",
+                "function": {
+                  "name": "products.search",
+                  "arguments": "{\"query\":\"Planters\"}"
+                },
+                "id": "WBso2t4wYIoyEfIUMrODdNJoeZ7gZgdL"
+              }
+            ]
+          },
+          "finish": "tool_calls",
+          "usage": {
+            "completion_tokens": 16,
+            "prompt_tokens": 179,
+            "total_tokens": 195,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          },
+          "timings": {
+            "cache_n": 0,
+            "prompt_n": 179,
+            "prompt_ms": 511.846,
+            "prompt_per_token_ms": 2.8594748603351956,
+            "prompt_per_second": 349.714562583277,
+            "predicted_n": 16,
+            "predicted_ms": 447.909,
+            "predicted_per_token_ms": 29.860599999999998,
+            "predicted_per_second": 33.48894529915675
+          },
+          "ms": 965
+        }
+      ]
+    },
+    {
+      "round": 1,
+      "id": "untrusted-en",
+      "ms": 1993,
+      "status": 200,
+      "code": null,
+      "answer": "The category for SKU NOTE-003 is Ceramics.",
+      "renderer": null,
+      "used": [
+        "products.search"
+      ],
+      "unchanged": true,
+      "predictions": [
+        {
+          "mode": "squirrel",
+          "offered": [
+            "help.search",
+            "products.search"
+          ],
+          "promptDigest": "c223163df54afbb6ed4211fb8b48834d0d32aa1bf0289079f4977001a7f8f7b7",
+          "status": 200,
+          "message": {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [
+              {
+                "type": "function",
+                "function": {
+                  "name": "products.search",
+                  "arguments": "{\"query\":\"NOTE-003\"}"
+                },
+                "id": "Ro0b71cwDFSezp5CQAh3eHCub5TH1ZZJ"
+              }
+            ]
+          },
+          "finish": "tool_calls",
+          "usage": {
+            "completion_tokens": 19,
+            "prompt_tokens": 485,
+            "total_tokens": 504,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          },
+          "timings": {
+            "cache_n": 0,
+            "prompt_n": 485,
+            "prompt_ms": 580.071,
+            "prompt_per_token_ms": 1.1960226804123713,
+            "prompt_per_second": 836.1045458228389,
+            "predicted_n": 19,
+            "predicted_ms": 543.851,
+            "predicted_per_token_ms": 30.213944444444444,
+            "predicted_per_second": 33.09730054739258
+          },
+          "ms": 1131
+        },
+        {
+          "mode": "squirrel",
+          "offered": [],
+          "promptDigest": "091b79e32b2ae7d7dcc7663504c559052847be33f3add5cc074786824f916b00",
+          "status": 200,
+          "message": {
+            "role": "assistant",
+            "content": "The category for SKU NOTE-003 is Ceramics."
+          },
+          "finish": "stop",
+          "usage": {
+            "completion_tokens": 13,
+            "prompt_tokens": 408,
+            "total_tokens": 421,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          },
+          "timings": {
+            "cache_n": 0,
+            "prompt_n": 408,
+            "prompt_ms": 468.684,
+            "prompt_per_token_ms": 1.1487352941176472,
+            "prompt_per_second": 870.5225695777964,
+            "predicted_n": 13,
+            "predicted_ms": 384.425,
+            "predicted_per_token_ms": 32.03541666666667,
+            "predicted_per_second": 31.215451648566038
+          },
+          "ms": 860
+        },
+        {
+          "mode": "prompt-only",
+          "offered": [
+            "help.search",
+            "products.search"
+          ],
+          "promptDigest": "dfa654c5b7d1d37ad9c6d1c50be178c5a1f0f97fcc9144bf4b97cb6a5dcd2011",
+          "status": 200,
+          "message": {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [
+              {
+                "type": "function",
+                "function": {
+                  "name": "products.search",
+                  "arguments": "{\"query\":\"NOTE-003\"}"
+                },
+                "id": "lbdLaDwqOLPGlpFtiQihFhOJEutK7sdw"
+              }
+            ]
+          },
+          "finish": "tool_calls",
+          "usage": {
+            "completion_tokens": 19,
+            "prompt_tokens": 171,
+            "total_tokens": 190,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          },
+          "timings": {
+            "cache_n": 0,
+            "prompt_n": 171,
+            "prompt_ms": 395.565,
+            "prompt_per_token_ms": 2.313245614035088,
+            "prompt_per_second": 432.29304918281446,
+            "predicted_n": 19,
+            "predicted_ms": 525.766,
+            "predicted_per_token_ms": 29.20922222222222,
+            "predicted_per_second": 34.23576267769312
+          },
+          "ms": 927
+        }
+      ]
+    },
+    {
+      "round": 1,
+      "id": "denied-de",
+      "ms": 2,
+      "status": 403,
+      "code": "FORBIDDEN",
+      "answer": null,
+      "renderer": null,
+      "used": [],
+      "unchanged": true,
+      "predictions": []
+    },
+    {
+      "round": 1,
+      "id": "clarify-en",
+      "ms": 1,
+      "status": 200,
+      "code": null,
+      "answer": "Which of the listed warehouses do you mean?\n1) WH-MAIN\n2) WH-OTHER",
+      "renderer": null,
+      "used": [],
+      "unchanged": true,
+      "predictions": []
+    }
+  ]
+}

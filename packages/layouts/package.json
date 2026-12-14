@@ -1,0 +1,16 @@
+{
+  "name": "@squirrel/layouts",
+  "private": true,
+  "license": "MIT",
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    "./placement": "./src/placement.ts",
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@squirrel/domain": "workspace:*",
+    "@squirrel/modules": "workspace:*",
+    "ajv": "^8.20.0"
+  }
+}

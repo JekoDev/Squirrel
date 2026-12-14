@@ -1,0 +1,13 @@
+{
+  "name": "Squirrel Warehouse",
+  "short_name": "Squirrel",
+  "description": "LeafyPaw Squirrel warehouse workspace",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f6f7f3",
+  "theme_color": "#12392e",
+  "icons": [
+    { "src": "/squirrel-logo-hex-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/squirrel-logo-hex-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

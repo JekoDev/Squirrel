@@ -1,0 +1,16 @@
+<resources>
+  <string name="app_name">Squirrel</string>
+  <string name="title">Dein Lager</string>
+  <string name="hint">Gib die HTTPS-Adresse deiner Administration ein. Prüfe den Servernamen vor der Anmeldung.</string>
+  <string name="address">https://lager.beispiel.de</string>
+  <string name="connect">Arbeitsbereich öffnen</string>
+  <string name="invalid">Nutze eine HTTPS-Adresse ohne Pfad, Suchparameter oder Anmeldedaten.</string>
+  <string name="failed">Arbeitsbereich konnte nicht geladen werden. Prüfe Adresse, Verbindung und Zertifikat.</string>
+  <string name="change_title">Server wechseln?</string>
+  <string name="change_hint">Synchronisiere offene Vorgänge und melde dich zuerst am alten Server ab. Beim Wechsel werden die Cookies der App gelöscht. Sitzungen auf dem Server bleiben gültig.</string>
+  <string name="change">Server wechseln</string>
+  <string name="camera">Darf dieser Server zum Scannen auf die Kamera zugreifen?</string>
+  <string name="allow">Kamera erlauben</string>
+  <string name="select_file">CSV- oder JSON-Datei auswählen</string>
+  <string name="back">Zurück zur Serverauswahl</string>
+</resources>

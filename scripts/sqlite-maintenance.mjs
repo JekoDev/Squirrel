@@ -1,0 +1,220 @@
+import { randomUUID } from 'node:crypto';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, renameSync, rmSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { archive } from './backup-archive.mjs';
+import { DatabaseSync } from 'node:sqlite';
+import { fileURLToPath } from 'node:url';
+
+const defaultDatabasePath = resolve(process.cwd(), '.squirrel', 'demo.sqlite');
+
+function normalizedPath(value) {
+  const absolute = resolve(value);
+  return process.platform === 'win32' ? absolute.toLowerCase() : absolute;
+}
+
+function requireDifferentFiles(sourcePath, destinationPath) {
+  if (normalizedPath(sourcePath) === normalizedPath(destinationPath)) {
+    throw new Error('The backup and database paths must be different files.');
+  }
+}
+
+function validateDatabaseFile(path) {
+  if (!existsSync(path)) throw new Error(`Database file does not exist: ${path}`);
+  const db = new DatabaseSync(path);
+  try {
+    const integrity = db.prepare('PRAGMA integrity_check').all();
+    if (integrity.length !== 1 || integrity[0].integrity_check !== 'ok') {
+      throw new Error(`SQLite integrity check failed for ${path}.`);
+    }
+    const foreignKeyViolations = db.prepare('PRAGMA foreign_key_check').all();
+    if (foreignKeyViolations.length > 0) {
+      throw new Error(`SQLite foreign-key check found ${foreignKeyViolations.length} violation(s) in ${path}.`);
+    }
+    const applicationTables = new Set(db.prepare(`SELECT name FROM sqlite_master WHERE type = 'table'`).all().map((row) => row.name));
+    if (!applicationTables.has('tenants') || !applicationTables.has('app_migrations')) {
+      throw new Error(`The file is not a Squirrel database: ${path}`);
+    }
+  } finally {
+    db.close();
+  }
+}
+
+function sqlString(value) {
+  return `'${value.replaceAll("'", "''")}'`;
+}
+
+export function backupDatabase(sourcePath, destinationPath) {
+  const source = resolve(sourcePath);
+  const destination = resolve(destinationPath);
+  requireDifferentFiles(source, destination);
+  if (existsSync(destination)) throw new Error(`Backup already exists; choose a new path: ${destination}`);
+  if (/\.sqbak$/i.test(destination)) {
+    return withSnapshot(source, file => archive('seal',backupDatabase(source,file),destination));
+  }
+  mkdirSync(dirname(destination), { recursive: true });
+  validateDatabaseFile(source);
+
+  const db = new DatabaseSync(source);
+  try {
+    db.exec(`VACUUM INTO ${sqlString(destination)}`);
+  } catch (error) {
+    rmSync(destination, { force: true });
+    throw error;
+  } finally {
+    db.close();
+  }
+
+  try {
+    validateDatabaseFile(destination);
+  } catch (error) {
+    rmSync(destination, { force: true });
+    throw error;
+  }
+  return destination;
+}
+
+function checkpointAndRequireOffline(databasePath) {
+  const db = new DatabaseSync(databasePath);
+  try {
+    const checkpoint = db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get();
+    if (Number(checkpoint?.busy ?? 0) !== 0) {
+      throw new Error('The database is busy. Stop the API and worker before restoring it.');
+    }
+  } finally {
+    db.close();
+  }
+  if (existsSync(`${databasePath}-wal`) || existsSync(`${databasePath}-shm`)) {
+    throw new Error('The database still appears to be open. Stop the API and worker, then retry the restore.');
+  }
+}
+
+function withSnapshot(database, operation) {
+  mkdirSync(dirname(database),{recursive:true,mode:0o700});
+  const dir = mkdtempSync(join(dirname(database),'.squirrel-snapshot-'));
+  try { return operation(join(dir,'snapshot.sqlite')); }
+  finally { rmSync(dir,{recursive:true,force:true}); }
+}
+
+function revokeRestoredSessions(path) {
+  const db = new DatabaseSync(path);
+  try {
+    db.exec('PRAGMA trusted_schema = OFF');
+    if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='auth_sessions'").get()) return 0;
+    return db.prepare('UPDATE auth_sessions SET revoked_at=? WHERE revoked_at IS NULL').run(new Date().toISOString()).changes;
+  } finally {
+    db.close();
+  }
+}
+
+export function restoreDatabase(backupPath, databasePath, { confirmRestore = false } = {}) {
+  if (!confirmRestore) throw new Error('Restore requires explicit confirmation. Pass --confirm-restore after stopping the API and worker.');
+  const backup = resolve(backupPath);
+  const destination = resolve(databasePath);
+  requireDifferentFiles(backup, destination);
+  if (/\.sqbak$/i.test(backup)) {
+    return withSnapshot(destination, file => {
+      archive('open',backup,file);
+      return restoreDatabase(file,destination,{confirmRestore:true});
+    });
+  }
+  validateDatabaseFile(backup);
+  mkdirSync(dirname(destination), { recursive: true });
+
+  let safetyBackupPath = null;
+  let displacedPath = null;
+  const uniqueSuffix = `${new Date().toISOString().replaceAll(':', '-')}-${randomUUID()}`;
+  if (existsSync(destination)) {
+    safetyBackupPath = `${destination}.pre-restore-${uniqueSuffix}.sqlite`;
+    backupDatabase(destination, safetyBackupPath);
+    checkpointAndRequireOffline(destination);
+    displacedPath = `${destination}.replaced-${uniqueSuffix}.sqlite`;
+  }
+
+  const stagingPath = `${destination}.restore-${uniqueSuffix}.sqlite`;
+  if (['-wal','-shm','-journal'].some(suffix=>existsSync(destination+suffix))) {
+    throw new Error('Database side files remain. Stop the API and worker and review the database before restoring.');
+  }
+  let revokedSessions;
+  copyFileSync(backup, stagingPath);
+  try {
+    validateDatabaseFile(stagingPath);
+    revokedSessions = revokeRestoredSessions(stagingPath);
+    checkpointAndRequireOffline(stagingPath);
+    validateDatabaseFile(stagingPath);
+  } catch (error) {
+    rmSync(stagingPath, { force: true });
+    throw error;
+  }
+
+  if (displacedPath) {
+    try {
+      renameSync(destination, displacedPath);
+    } catch (error) {
+      rmSync(stagingPath, { force: true });
+      const code = error && typeof error === 'object' && 'code' in error ? String(error.code) : '';
+      if (['EBUSY', 'EACCES', 'EPERM'].includes(code)) {
+        throw new Error(`Could not replace the database file (${code}). Stop the API and worker, then retry. The pre-restore safety backup is at ${safetyBackupPath}.`, { cause: error });
+      }
+      throw error;
+    }
+  }
+  try {
+    renameSync(stagingPath, destination);
+    validateDatabaseFile(destination);
+  } catch (error) {
+    rmSync(destination, { force: true });
+    if (displacedPath && existsSync(displacedPath)) renameSync(displacedPath, destination);
+    rmSync(stagingPath, { force: true });
+    throw error;
+  }
+
+  return { databasePath: destination, safetyBackupPath, replacedDatabasePath: displacedPath, revokedSessions };
+}
+
+function printUsage() {
+  console.log(`Usage:
+  pnpm db:backup [--encrypted] [destination.sqlite or destination.sqbak]
+  pnpm db:restore <backup.sqlite or backup.sqbak> --confirm-restore
+
+The live database defaults to ${defaultDatabasePath}. Set SQUIRREL_DB_PATH to use another file.`);
+}
+
+function main() {
+  const [command, ...args] = process.argv.slice(2).filter(arg => arg !== '--');
+  const databasePath = resolve(process.env.SQUIRREL_DB_PATH || defaultDatabasePath);
+  if (command === 'backup') {
+    const timestamp = new Date().toISOString().replaceAll(':', '-');
+    const encrypted = args.includes('--encrypted');
+    const paths = args.filter(arg=>arg!=='--encrypted');
+    if (paths.length > 1 || paths[0]?.startsWith('-')) throw new Error('Invalid backup arguments.');
+    const extension = encrypted ? 'sqbak' : 'sqlite';
+    const destination = resolve(paths[0] || resolve(process.cwd(), '.squirrel', 'backups', `squirrel-${timestamp}.${extension}`));
+    if (encrypted && !destination.endsWith('.sqbak')) throw new Error('Encrypted archives require the .sqbak extension.');
+    console.log(`Created verified backup: ${backupDatabase(databasePath, destination)}`);
+    return;
+  }
+  if (command === 'restore') {
+    const backupPath = args.find((argument) => !argument.startsWith('--'));
+    if (!backupPath || !args.includes('--confirm-restore')) {
+      printUsage();
+      throw new Error('Provide a backup path and --confirm-restore. Stop the API and worker first.');
+    }
+    const restored = restoreDatabase(backupPath, databasePath, { confirmRestore: true });
+    console.log(`Restored database: ${restored.databasePath}`);
+    console.log(`Revoked restored sessions: ${restored.revokedSessions}`);
+    if (restored.safetyBackupPath) console.log(`Pre-restore safety backup: ${restored.safetyBackupPath}`);
+    if (restored.replacedDatabasePath) console.log(`Previous database file retained at: ${restored.replacedDatabasePath}`);
+    return;
+  }
+  printUsage();
+  if (command !== '--help' && command !== '-h') throw new Error('Choose the backup or restore command.');
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  try {
+    main();
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exitCode = 1;
+  }
+}

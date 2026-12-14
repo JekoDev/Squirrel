@@ -1,0 +1,12 @@
+.order-confirmation { margin-block:12px; font-size:13px; overflow-wrap:anywhere; }
+.order-confirmation summary { font-weight:650; cursor:pointer; }
+.order-confirmation .button { margin-right:8px; }
+.confirmation-print { display:none; }
+@page orderConfirmation { size:A4; margin:0; }
+@media print {
+  html:has(.confirmation-print), body:has(.confirmation-print) { margin:0!important; padding:0!important; display:block!important; min-width:0!important; height:auto!important; overflow:visible!important; }
+  body:has(.confirmation-print)>:not(.confirmation-print) { display:none!important; }
+  .confirmation-print { display:block; page:orderConfirmation; }
+  .confirmation-print img { width:210mm; height:296.8mm; display:block; }
+  .confirmation-print img:not(:last-child) { break-after:page; }
+}

@@ -1,0 +1,15 @@
+{
+  "name": "@squirrel/modules",
+  "private": true,
+  "license": "MIT",
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./renderers": "./src/renderers.ts"
+  },
+  "dependencies": {
+    "@squirrel/domain": "workspace:*",
+    "ajv": "^8.20.0"
+  }
+}

@@ -1,0 +1,16 @@
+<resources>
+  <string name="app_name">Squirrel</string>
+  <string name="title">Your warehouse</string>
+  <string name="hint">Enter the HTTPS address supplied by your administrator. Check the server name before signing in.</string>
+  <string name="address">https://warehouse.example.com</string>
+  <string name="connect">Open workspace</string>
+  <string name="invalid">Use an HTTPS address without a path, query or login details.</string>
+  <string name="failed">Could not open this workspace. Check the address, connection and certificate.</string>
+  <string name="change_title">Change server?</string>
+  <string name="change_hint">Sign out and sync pending work on your old server first. Switching clears this app’s cookies. It does not revoke sessions on the server.</string>
+  <string name="change">Change server</string>
+  <string name="camera">Allow this server to use your camera for scanning?</string>
+  <string name="allow">Allow camera</string>
+  <string name="select_file">Select a CSV or JSON file</string>
+  <string name="back">Back to server selection</string>
+</resources>

@@ -1,0 +1,29 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "baseUrl": ".",
+    "paths": {
+      "@squirrel/domain": ["packages/domain/src/index.ts"],
+      "@squirrel/db": ["packages/db/src/index.ts"],
+      "@squirrel/brain": ["packages/brain/src/index.ts"],
+      "@squirrel/layouts": ["packages/layouts/src/index.ts"],
+      "@squirrel/modules": ["packages/modules/src/index.ts"],
+      "@squirrel/connectors": ["packages/connectors/src/index.ts"],
+      "@squirrel/modules/renderers": ["packages/modules/src/renderers.ts"]
+    },
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "skipLibCheck": true,
+    "esModuleInterop": true,
+    "allowImportingTsExtensions": true,
+    "resolveJsonModule": true,
+    "jsx": "react-jsx",
+    "types": ["node", "vite/client"],
+    "noEmit": true
+  },
+  "include": ["apps/**/*.ts", "apps/**/*.tsx", "packages/**/*.ts", "vite.config.ts"]
+}

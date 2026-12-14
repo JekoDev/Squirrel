@@ -1,0 +1,43 @@
+name: Bug report
+description: Report a reproducible problem in Squirrel.
+title: "[Bug]: "
+body:
+  - type: markdown
+    attributes:
+      value: Please use demo or synthetic data. Never include customer data, credentials, or production records.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happened?
+      description: Describe the observed result and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      placeholder: |-
+        1. Open …
+        2. Select …
+        3. Observe …
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Squirrel version or commit
+      placeholder: 0.1.0 or commit SHA
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Include OS, Node.js version, browser, deployment profile, and whether a model provider is configured.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant sanitized logs
+      description: Remove secrets, tokens, personal data, and customer/warehouse identifiers before posting.

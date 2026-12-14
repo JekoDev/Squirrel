@@ -1,0 +1,7 @@
+packages:
+  - apps/*
+  - packages/*
+
+# Use the platform binary from the lockfile without running a download script.
+allowBuilds:
+  esbuild: false

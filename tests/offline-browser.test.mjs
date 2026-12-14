@@ -1,0 +1,168 @@
+import { randomBytes } from 'node:crypto';
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { build } from 'vite';
+
+const chrome = process.env.SQUIRREL_TEST_CHROME;
+test('Chrome upgrades plaintext IndexedDB, protects four queues and deletes per-user keys on logout',
+  {skip:chrome ? false : 'Set SQUIRREL_TEST_CHROME to a Chrome executable.'}, async t=>{
+    const bundled = await build({configFile:false,publicDir:false,logLevel:'error',build:{
+      write:false,lib:{entry:fileURLToPath(new URL('./helpers/offline-browser.mjs',import.meta.url)),formats:['es']},
+    }});
+    const script = [bundled].flat()[0].output.find(item=>item.type==='chunk').code;
+    const profile = await mkdtemp(join(tmpdir(),'squirrel-chrome-test-'));
+    t.after(()=>rm(profile,{recursive:true,force:true,maxRetries:10,retryDelay:200}));
+    const {promise,resolve,reject} = Promise.withResolvers();
+    const server = createServer((req,res)=>{
+      if (req.url==='/result' && req.method==='POST' && req.headers.origin===origin) {
+        let status='';
+        req.on('data',data=>{status+=data;});
+        req.on('end',()=>{res.end();resolve(status);});
+      } else if (req.url==='/') {
+        res.writeHead(200,{'content-type':'text/html','content-security-policy':"default-src 'self'"});
+        res.end('<script type="module" src="/test.js"></script>');
+      } else if (req.url==='/test.js') {
+        res.writeHead(200,{'content-type':'text/javascript'});
+        res.end(script);
+      } else res.writeHead(404).end();
+    });
+    server.listen(0,'127.0.0.1');
+    await once(server,'listening');
+    const origin='http://127.0.0.1:'+server.address().port;
+    const timeout=setTimeout(()=>reject(new Error('Browser test timed out')),30000);
+    t.after(()=>{clearTimeout(timeout);server.close();server.closeAllConnections();});
+    await runChrome(profile,origin,promise,reject);
+  });
+
+async function runChrome(profile,origin,promise,reject) {
+    const browser = spawn(chrome,['--headless','--disable-background-networking','--no-first-run',
+      '--disable-popup-blocking','--no-default-browser-check','--user-data-dir='+profile,origin],{windowsHide:true,stdio:'ignore',
+      env:Object.fromEntries(Object.entries(process.env).filter(([key])=>!key.startsWith('SQUIRREL_'))),
+    });
+    const closed=once(browser,'close');
+    browser.once('error',reject);
+    browser.once('exit',()=>reject(new Error('Chrome exited before the storage checks finished')));
+    try { assert.equal(await promise,'passed'); }
+    finally {
+      if (browser.exitCode===null && browser.signalCode===null) browser.kill();
+      await closed;
+    }
+}
+
+test('Chrome verifies first-run sample choices, CSV onboarding, authenticator setup, remote session revocation, offline serial picking, receiving, putaway, cross-tab logout, user switch, revocation and expiry',
+  {skip:chrome ? false : 'Set SQUIRREL_TEST_CHROME to a Chrome executable.'}, async t=>{
+    const { buildServer } = await import('../apps/api/src/server.ts');
+    const { DatabaseSync } = await import('node:sqlite');
+    const { readFile,writeFile } = await import('node:fs/promises');
+    const dir = await mkdtemp(join(tmpdir(),'squirrel-session-test-'));
+    t.after(()=>rm(dir,{recursive:true,force:true,maxRetries:10,retryDelay:200}));
+    const webRoot=join(dir,'web');
+    await build({configFile:'apps/web/vite.config.ts',logLevel:'error',build:{outDir:webRoot}});
+    const html=await readFile(join(webRoot,'index.html'),'utf8');
+    const entry=html.match(/<script[^>]+src="([^"]+)"/)[1];
+    const script=await readFile(new URL('./helpers/session-browser.js',import.meta.url),'utf8');
+    await writeFile(join(webRoot,'check.html'),html.replace(entry,'/check.js'));
+    await writeFile(join(webRoot,'signal.txt'),'ok');
+    const receiving = await readFile(new URL('./helpers/receiving-browser.js',import.meta.url),'utf8');
+    await writeFile(join(webRoot,'receiving.html'),html.replace(entry,'/receiving.js'));
+    for (const mode of ['recovery','setup-empty','setup-samples','setup-reset-empty','setup-reset-samples','mandatory','authenticator','sessions','employees','reset','receiving','picking','tabs','generation','revoke','expiry']) {
+      const dbPath=join(dir,mode+'.sqlite');
+      const recoveryPassword=mode==='recovery'?randomBytes(24).toString('hex'):'';
+      await writeFile(join(webRoot,'check.js'),script.replaceAll('__ENTRY__',entry).replace('__TEST_PASSWORD__',recoveryPassword));
+      let maintenance;
+      const savedEnv={...process.env};
+      if(['employees','reset','recovery'].includes(mode)){
+        const {maintenanceServer}=await import('../scripts/workspace-maintenance-service.mjs');
+        const key=randomBytes(32);
+        const channel=join(dir,'channel.key');
+        const backup=join(dir,'backup.key');
+        await writeFile(channel,key.toString('hex'),{mode:0o600});
+        await writeFile(backup,randomBytes(32).toString('hex'),{mode:0o600});
+        const maintenanceDb=new DatabaseSync(dbPath);
+        const codeDir=mode!=='employees'?await mkdtemp(join(dir,'codes-')):undefined;
+        maintenance=maintenanceServer({db:maintenanceDb,dir,codeDir},key);
+        maintenance.once('close',()=>maintenanceDb.close());
+        maintenance.listen(0,'127.0.0.1');
+        await once(maintenance,'listening');
+        process.env.SQUIRREL_MAINTENANCE_KEY_FILE=channel;
+        process.env.SQUIRREL_MAINTENANCE_PORT=String(maintenance.address().port);
+        process.env.SQUIRREL_BACKUP_KEY_FILE=backup;
+      }
+      const app=buildServer({webRoot,dbPath,mfaPolicy:mode==='mandatory'?'admin':'optional',totpKeyHex:randomBytes(32).toString('hex'),logger:false,bootstrapToken:'',containerMode:false});
+      const db=new DatabaseSync(dbPath);
+      let resetCode='';
+      if(mode.startsWith('setup-reset-')){
+        const {sqliteTransaction,DEMO_TENANT_ID:tenantId}=await import('../packages/db/src/index.ts');
+        const {issueSqliteSetup}=await import('../scripts/reset-setup.mjs');
+        db.exec('UPDATE tenants SET reset_generation=1; DELETE FROM pending_first_setup');
+        const receipt=await sqliteTransaction(db,()=>issueSqliteSetup(db,{tenantId,generation:1,dir}));
+        resetCode=JSON.parse(await readFile(receipt.file,'utf8')).code;
+      }
+      await writeFile(join(webRoot,'receiving.js'),receiving.replace('__ENTRY__',entry).replace('__RESET_TEST_CODE__',resetCode));
+      const {promise,resolve,reject}=Promise.withResolvers();
+      const trace=[];
+      const countScopes=[];
+      let recovered=false;
+      let verifyClaim;
+      app.addHook('preHandler',async request=>{
+        if(request.url==='/api/v1/counts') countScopes.push([request.headers['x-squirrel-generation'],request.body.countedQuantity]);
+      });
+      app.addHook('onRequest',async request=>{
+        trace.push(request.url.split('?')[0]);
+        if(mode==='recovery' && request.url==='/signal.txt?restore' && !recovered){
+          recovered=true;
+          try{
+            const {verifyOfflineRecovery}=await import('./helpers/offline-recovery.mjs');
+            verifyClaim=await verifyOfflineRecovery(app,db,dir,recoveryPassword);
+          }catch(error){reject(error);throw error;}
+        }
+        if(mode==='generation' && request.url==='/signal.txt?advance'){
+          db.exec('UPDATE tenants SET reset_generation=2');
+        }
+        if (request.url==='/signal.txt?shorten') {
+          db.prepare('UPDATE auth_sessions SET expires_at=?').run(new Date(Date.now()+4400).toISOString());
+        }
+        if (request.url==='/signal.txt?revoke') {
+          db.prepare('UPDATE auth_sessions SET revoked_at=?').run(new Date().toISOString());
+        }
+        if (request.url.startsWith('/signal.txt?result=')) resolve(decodeURIComponent(request.url.split('=')[1]));
+      });
+      const timeout=setTimeout(()=>reject(new Error('Session browser test timeout: '+mode)),45000);
+      try {
+        const origin=await app.listen({host:'127.0.0.1',port:0});
+        await runChrome(join(dir,'profile-'+mode),origin+(mode.startsWith('setup-') || ['mandatory','authenticator','sessions','employees','reset','receiving','picking'].includes(mode) ? '/receiving.html?mode='+mode : '/check.html?mode='+mode),promise,reject);
+        if(mode==='reset'){
+          assert.equal(db.prepare('SELECT count(*) n FROM user_accounts').get().n,0);
+          assert.equal(db.prepare('SELECT generation FROM pending_reset_setup').get().generation,1);
+        }
+        const afterRecovery=['generation','recovery'].includes(mode);
+        assert.equal(db.prepare('SELECT count(*) AS n FROM cycle_count_adjustments').get().n,afterRecovery?1:0);
+        if(mode==='recovery'){
+          assert.ok(recovered);
+          await verifyClaim();
+        }
+        if(afterRecovery){
+          assert.equal(trace.filter(url=>url==='/api/v1/counts').length,1);
+          assert.deepEqual(countScopes,[['2','13']]);
+        }
+      } catch(error) {console.error(mode,trace.slice(-17));throw error;
+      } finally {
+        clearTimeout(timeout);
+        if(maintenance) {
+          await new Promise(resolve=>maintenance.close(resolve));
+          for(const name of ['SQUIRREL_MAINTENANCE_KEY_FILE','SQUIRREL_MAINTENANCE_PORT','SQUIRREL_BACKUP_KEY_FILE']){
+            if(savedEnv[name]===undefined) delete process.env[name]; else process.env[name]=savedEnv[name];
+          }
+        }
+        db.close();
+        await app.close();
+      }
+    }
+  });

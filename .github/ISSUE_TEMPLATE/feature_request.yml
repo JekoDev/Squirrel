@@ -1,0 +1,28 @@
+name: Feature request
+description: Suggest a capability or workflow for Squirrel.
+title: "[Feature]: "
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem should this solve?
+      description: Describe the user, role, and warehouse/business context.
+    validations:
+      required: true
+  - type: textarea
+    id: workflow
+    attributes:
+      label: Desired workflow
+      description: What should the user be able to do, and what should happen afterward?
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance examples
+      description: List concrete examples or checks that would prove the workflow works.
+  - type: textarea
+    id: constraints
+    attributes:
+      label: Constraints and alternatives
+      description: Note offline, permission, audit, integration, or accessibility needs.

@@ -1,0 +1,9 @@
+<resources>
+  <style name="SquirrelTheme" parent="android:style/Theme.Material.Light.NoActionBar">
+    <item name="android:colorAccent">#167453</item>
+    <item name="android:windowBackground">#082C24</item>
+    <item name="android:statusBarColor">#082C24</item>
+    <item name="android:navigationBarColor">#082C24</item>
+    <item name="android:windowLightStatusBar">false</item>
+  </style>
+</resources>

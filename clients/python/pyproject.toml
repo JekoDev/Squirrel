@@ -1,0 +1,15 @@
+[build-system]
+requires = ["setuptools>=65"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "leafypaw-squirrel"
+license = {file = "LICENSE"}
+version = "1.0.0.dev0"
+description = "Python client for the Squirrel warehouse API"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = []
+
+[tool.setuptools]
+packages = ["squirrel_wms"]

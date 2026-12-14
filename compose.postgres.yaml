@@ -1,0 +1,79 @@
+name: squirrel-postgres
+
+x-app: &app
+  image: localhost/${COMPOSE_PROJECT_NAME:-squirrel-postgres}:local
+  pull_policy: never
+
+x-runtime: &runtime
+  SQUIRREL_DB_PATH: ""
+  SQUIRREL_DB_DRIVER: postgres
+  SQUIRREL_TENANT_ID: ${SQUIRREL_TENANT_ID:?Set the initial tenant ID}
+  SQUIRREL_RUNTIME_DATABASE_URL: postgresql://squirrel_runtime:${SQUIRREL_PG_RUNTIME_PASSWORD:?Missing-runtime-password}@database:5432/squirrel
+
+services:
+  database:
+    image: docker.io/library/postgres:16-alpine
+    environment:
+      POSTGRES_DB: squirrel
+      POSTGRES_USER: squirrel_owner
+      POSTGRES_PASSWORD: ${SQUIRREL_PG_OWNER_PASSWORD:?Missing-owner-password}
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "squirrel_owner", "-d", "squirrel"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  setup:
+    <<: *app
+    build: .
+    command: ["node", "--import", "tsx", "apps/api/src/postgres-compose.ts"]
+    depends_on:
+      database:
+        condition: service_healthy
+    environment:
+      SQUIRREL_PG_OWNER_PASSWORD: ${SQUIRREL_PG_OWNER_PASSWORD:?Missing-owner-password}
+      SQUIRREL_PG_RUNTIME_PASSWORD: ${SQUIRREL_PG_RUNTIME_PASSWORD:?Missing-runtime-password}
+      SQUIRREL_TENANT_ID: ${SQUIRREL_TENANT_ID:?Set the initial tenant ID}
+      SQUIRREL_TENANT_NAME: ${SQUIRREL_TENANT_NAME:?Set the initial tenant name}
+    restart: "no"
+
+  api:
+    <<: *app
+    command: ["node", "--import", "tsx", "apps/api/src/server.ts"]
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+    environment:
+      <<: *runtime
+      SQUIRREL_HOST: 0.0.0.0
+      SQUIRREL_CONTAINER_MODE: "true"
+      SQUIRREL_TOTP_KEY: ${SQUIRREL_TOTP_KEY:-}
+      SQUIRREL_MFA_POLICY: ${SQUIRREL_MFA_POLICY-optional}
+      SQUIRREL_ALLOWED_HOSTS: ${SQUIRREL_ALLOWED_HOSTS:-}
+      SQUIRREL_ALLOWED_ORIGINS: ${SQUIRREL_ALLOWED_ORIGINS:-}
+      SQUIRREL_TRUSTED_PROXY_IPS: ${SQUIRREL_TRUSTED_PROXY_IPS:-}
+      SQUIRREL_BOOTSTRAP_TOKEN: ${SQUIRREL_BOOTSTRAP_TOKEN:-}
+    ports:
+      - "127.0.0.1:${SQUIRREL_HOST_PORT:-3001}:3001"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/api/v1/health').then(r=>r.json()).then(b=>process.exit(b.database==='postgres' && b.status==='ok'?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  worker:
+    <<: *app
+    command: ["node", "--import", "tsx", "apps/api/src/worker.ts"]
+    depends_on:
+      api:
+        condition: service_healthy
+    environment: *runtime
+    restart: unless-stopped
+
+volumes:
+  pg-data:

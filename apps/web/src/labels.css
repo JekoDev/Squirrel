@@ -1,0 +1,21 @@
+.label-studio { padding: 1.2rem; margin-block: 1rem; }
+.label-studio summary { cursor:pointer; font-weight:650; }
+.label-fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr)); gap:1rem; margin-block:1rem; }
+.label-fields label { display:grid; gap:.4rem; min-width:0; }
+.label-fields :is(input,select) { width:100%; min-width:0; }
+.label-preview { display:block; width:min(100%,30rem); }
+.label-studio button { margin:.4rem .5rem 0 0; }
+.label-pages { display:none; }
+@page labelA4 { size:A4; margin:0; }
+@page labelRoll { size:100mm 50mm; margin:0; }
+@media print {
+  html:has(.label-pages), body:has(.label-pages) { margin:0!important; padding:0!important; display:block!important; min-width:0!important; height:auto!important; overflow:visible!important; }
+  body:has(.label-pages)>:not(.label-pages) { display:none!important; }
+  .label-pages { display:block; page:labelA4; }
+  .label-pages>div { display:grid; grid-template-columns:96mm 96mm; grid-auto-rows:40mm; padding:8.5mm 9mm 0; }
+  .label-pages>div:not(:last-child) { break-after:page; }
+  .label-pages.layout-1>div { grid-template-columns:192mm; grid-auto-rows:55mm; padding-top:11mm; }
+  .label-pages.layout-2 { page:labelRoll; }
+  .label-pages.layout-2>div { grid-template-columns:100mm; grid-auto-rows:50mm; padding:0; }
+  .label-pages img { width:100%; height:100%; display:block; }
+}

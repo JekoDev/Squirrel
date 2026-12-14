@@ -1,0 +1,8 @@
+# Test-only override. Use the already built application with a new project volume.
+services:
+  setup:
+    image: ${SQUIRREL_TEST_SOURCE_IMAGE:?Missing test image}
+  api:
+    image: ${SQUIRREL_TEST_SOURCE_IMAGE:?Missing test image}
+  worker:
+    image: ${SQUIRREL_TEST_SOURCE_IMAGE:?Missing test image}

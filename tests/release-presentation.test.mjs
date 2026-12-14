@@ -1,0 +1,61 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile,stat} from 'node:fs/promises';
+
+// The small MP4s exported for this README use standard 32-bit box lengths.
+function movieBox(bytes, name) {
+  for (let offset=0; offset+8<=bytes.length;) {
+    const size=bytes.readUInt32BE(offset);
+    assert.ok(size>=8 && size<=bytes.length-offset, 'Invalid MP4 box length');
+    if (bytes.toString('ascii',offset+4,offset+8)===name) return bytes.subarray(offset+8,offset+size);
+    offset+=size;
+  }
+  assert.fail('Missing MP4 box '+name);
+}
+
+function movieSeconds(file) {
+  const header=movieBox(movieBox(file,'moov'),'mvhd');
+  assert.ok(header[0]===0 || header[0]===1);
+  const timescale=header.readUInt32BE(header[0]===1 ? 20 : 12);
+  const ticks=header[0]===1 ? Number(header.readBigUInt64BE(24)) : header.readUInt32BE(16);
+  assert.ok(timescale>0 && ticks>0);
+  return ticks/timescale;
+}
+
+test('README links resolve and walkthroughs have screenshots, text and local video files',async()=>{
+  const base=new URL('../README.md',import.meta.url);
+  const md=await readFile(base,'utf8');
+  const links=new Set([...md.matchAll(/(?:\]\(|(?:href|src)=")([^"\s)]+)/g)].map(match=>match[1]));
+  const videos=[];
+  assert.ok(links.has('https://leafy-paw.com/squirrel/'));
+  assert.ok(links.has('https://leafy-paw.com/squirrel/demo/'));
+  for (const link of links) {
+    if (link.startsWith('#')) {
+      assert.ok(md.toLowerCase().includes('## '+link.slice(1).replaceAll('-',' ')),link);
+      continue;
+    }
+    const target=new URL(link,base);
+    if (target.protocol!=='file:') continue;
+    assert.ok((await stat(target)).size>0,link);
+    if (link.endsWith('.mp4')) {
+      const file=await readFile(target);
+      assert.equal(file.toString('ascii',4,8),'ftyp');
+      assert.ok(movieBox(file,'mdat').length>0,link);
+      assert.ok(md.includes('.png)]('+link+')'),link);
+      const label=[...md.matchAll(/\[Watch the (\d+)-second [^\]]*MP4\]\(([^)]+)\)/g)]
+        .find(match=>match[2]===link);
+      assert.ok(label,link);
+      assert.equal(Number(label[1]),Math.round(movieSeconds(file)),link);
+      videos.push(link);
+    }
+    if (link.endsWith('.png')) {
+      const file=await readFile(target);
+      assert.equal(file.readUInt32BE(),0x89504e47);
+      assert.equal(file.toString('ascii',file.length-8,file.length-4),'IEND');
+    }
+  }
+  assert.ok(videos.includes('docs/recordings/brain-product.mp4'));
+  assert.ok(videos.length>=3);
+  assert.match(md, /docs\/squirrel-aurora\.svg/);
+  assert.match(md, /https:\/\/ollama\.com\/library\/gemma4:e2b/);
+});

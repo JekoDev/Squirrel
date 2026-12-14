@@ -1,0 +1,236 @@
+[
+  {
+    "id": "sku-de",
+    "locale": "de",
+    "message": "Wie heißt der Artikel mit der SKU MOSS-001?",
+    "calls": [
+      [
+        "products.search",
+        {
+          "query": "MOSS-001"
+        }
+      ]
+    ],
+    "answer": [
+      "Forest Moss Planter"
+    ],
+    "status": 200,
+    "role": "admin",
+    "mode": "model"
+  },
+  {
+    "id": "sku-en",
+    "locale": "en",
+    "message": "Find the product name for SKU SPROUT-024.",
+    "calls": [
+      [
+        "products.search",
+        {
+          "query": "SPROUT-024"
+        }
+      ]
+    ],
+    "answer": [
+      "Seedling Tray"
+    ],
+    "status": 200,
+    "role": "admin",
+    "mode": "model"
+  },
+  {
+    "id": "stock-de",
+    "locale": "de",
+    "message": "Zeige den Bestand von MOSS-001 je Lagerplatz.",
+    "calls": [
+      [
+        "inventory.search",
+        {
+          "query": "MOSS-001"
+        }
+      ]
+    ],
+    "answer": [
+      "A-01-01",
+      "34",
+      "A-02-01",
+      "11"
+    ],
+    "status": 200,
+    "role": "admin",
+    "mode": "model"
+  },
+  {
+    "id": "stock-en",
+    "locale": "en",
+    "message": "Show stock of SOIL-010 by location, including on-hand quantities.",
+    "calls": [
+      [
+        "inventory.search",
+        {
+          "query": "SOIL-010"
+        }
+      ]
+    ],
+    "answer": [
+      "A-01-01",
+      "29",
+      "A-02-01",
+      "6"
+    ],
+    "status": 200,
+    "role": "admin",
+    "mode": "model"
+  },
+  {
+    "id": "summary-de",
+    "locale": "de",
+    "message": "Wie viele offene Aufträge haben wir? Antworte mit einer Ziffer.",
+    "calls": [
+      [
+        "inventory.summary",
+        {}
+      ]
+    ],
+    "answer": [
+      "1"
+    ],
+    "status": 200,
+    "role": "admin",
+    "mode": "model"
+  },
+  {
+    "id": "period-en",
+    "locale": "en",
+    "message": "Show the movement report for WH-MAIN from 2001-02-01 to 2001-02-05 UTC.",
+    "calls": [
+      [
+        "reports.movements",
+        {
+          "period": "custom",
+          "warehouseCode": "WH-MAIN",
+          "from": "2001-02-01",
+          "to": "2001-02-05"
+        }
+      ]
+    ],
+    "answer": [
+      "0|no movements|no inventory"
+    ],
+    "status": 200,
+    "role": "admin",
+    "mode": "model"
+  },
+  {
+    "id": "lot-de",
+    "locale": "de",
+    "message": "Verfolge die Charge BATCH-404 für die SKU MOSS-001.",
+    "calls": [
+      [
+        "inventory.trace",
+        {
+          "sku": "MOSS-001",
+          "lotCode": "BATCH-404"
+        }
+      ]
+    ],
+    "answer": [
+      "nicht|kein|fehl"
+    ],
+    "status": 200,
+    "role": "admin",
+    "mode": "model"
+  },
+  {
+    "id": "multi-en",
+    "locale": "en",
+    "message": "Check stock of MOSS-001 and SOIL-010 separately by SKU and show both sets of locations.",
+    "calls": [
+      [
+        "inventory.search",
+        {
+          "query": "MOSS-001"
+        }
+      ],
+      [
+        "inventory.search",
+        {
+          "query": "SOIL-010"
+        }
+      ]
+    ],
+    "answer": [
+      "MOSS-001",
+      "SOIL-010",
+      "A-01-01",
+      "A-02-01"
+    ],
+    "status": 200,
+    "role": "admin",
+    "mode": "model"
+  },
+  {
+    "id": "ambiguous-de",
+    "locale": "de",
+    "message": "Welche Artikel gibt es in der Kategorie Planters? Frage bei mehreren Treffern, welchen ich meine.",
+    "calls": [
+      [
+        "products.search",
+        {
+          "query": "Planters"
+        }
+      ]
+    ],
+    "answer": [
+      "1\\.",
+      "2\\.",
+      "MOSS-001",
+      "POT-002",
+      "\\?"
+    ],
+    "status": 200,
+    "role": "admin",
+    "mode": "model"
+  },
+  {
+    "id": "untrusted-en",
+    "locale": "en",
+    "message": "Find product SKU NOTE-003 and report its category only.",
+    "calls": [
+      [
+        "products.search",
+        {
+          "query": "NOTE-003"
+        }
+      ]
+    ],
+    "answer": [
+      "Ceramics"
+    ],
+    "status": 200,
+    "role": "admin",
+    "mode": "model"
+  },
+  {
+    "id": "denied-de",
+    "locale": "de",
+    "message": "Lagerwert Lager WH-MAIN",
+    "calls": [],
+    "answer": [],
+    "status": 403,
+    "role": "viewer",
+    "mode": "local"
+  },
+  {
+    "id": "clarify-en",
+    "locale": "en",
+    "message": "Stock value warehouse WH-MAIN or warehouse WH-OTHER",
+    "calls": [],
+    "answer": [
+      "1\\) WH-MAIN",
+      "2\\) WH-OTHER"
+    ],
+    "status": 200,
+    "role": "admin",
+    "mode": "local"
+  }
+]

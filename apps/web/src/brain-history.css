@@ -1,0 +1,9 @@
+.history-dialog { background:var(--surface);color:var(--text-primary);width:min(640px,94vw);max-width:94vw;max-height:88dvh;margin:auto;padding:20px;border:1px solid var(--border);border-radius:20px;box-shadow:0 20px 70px #06281d33;font-size:14px;overflow-wrap:anywhere; }
+.history-dialog::backdrop { background:#041b16a6; }
+.history-dialog header { display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap; }
+.history-dialog h2 { margin:0;font-size:20px; }
+.history-dialog article { border:1px solid var(--border);border-radius:12px;margin:12px 0;padding:14px; }
+.history-dialog dt { margin-top:1rem;font-weight:650; }
+.history-dialog dd { margin:6px 0;white-space:pre-wrap;line-height:1.55; }
+.history-dialog .button { margin:.25rem .25rem .25rem 0;font-size:13px;min-height:36px; }
+.history-notice { color:var(--text-primary);font-size:13px;line-height:1.5;padding:.75rem;border-left:3px solid #c89132; }

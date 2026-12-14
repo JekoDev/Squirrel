@@ -1,0 +1,55 @@
+{
+  "name": "squirrel",
+  "private": true,
+  "license": "MIT",
+  "version": "0.1.0",
+  "type": "module",
+  "packageManager": "pnpm@11.25.0",
+  "engines": {
+    "node": ">=24.13.0"
+  },
+  "scripts": {
+    "landing:build": "node apps/landing/build.mjs",
+    "android:preview": "python apps/android/build.py",
+    "scanner:preview": "python apps/android/build.py --scanner",
+    "dev": "node --env-file-if-exists=.env scripts/dev.mjs",
+    "build": "pnpm --filter @squirrel/web build && pnpm check",
+    "start": "node --env-file-if-exists=.env --import tsx apps/api/src/server.ts",
+    "worker": "node --env-file-if-exists=.env --import tsx apps/api/src/worker.ts",
+    "compose:prepare": "node scripts/prepare-postgres-compose.mjs",
+    "db:init:postgres": "node --import tsx apps/api/src/postgres-init.ts",
+    "db:migrate:postgres": "pnpm --filter @squirrel/api db:migrate:postgres",
+    "test:postgres": "node scripts/test-postgres-local.mjs",
+    "db:rotate-totp": "node --import tsx apps/api/src/rotate-authenticator-key.ts",
+    "db:backup": "node scripts/sqlite-maintenance.mjs backup",
+    "db:archive": "node scripts/backup-archive.mjs",
+    "db:workspace-archive": "node --import tsx scripts/workspace-archive.mjs",
+    "db:workspace-archive:postgres": "node --import tsx scripts/postgres-workspace-archive.mjs",
+    "maintenance:serve": "node --import tsx scripts/workspace-maintenance-service.mjs",
+    "db:backup:postgres": "node scripts/postgres-backup.mjs",
+    "db:restore": "node scripts/sqlite-maintenance.mjs restore",
+    "inventory:check": "node --env-file-if-exists=.env scripts/inventory-reconcile.mjs",
+    "module:test": "node --import tsx scripts/test-module.mjs",
+    "module:create": "node scripts/create-module.mjs",
+    "docs:guide": "node --import tsx scripts/generate-user-guide.mjs",
+    "docs:api": "node --import tsx scripts/generate-openapi.mjs",
+    "benchmark:brain": "node --import tsx scripts/benchmark-brain.mjs",
+    "benchmark:score": "node scripts/score-brain.mjs",
+    "security:preflight": "node scripts/security-preflight.mjs",
+    "security:index": "node scripts/security-index-preflight.mjs",
+    "security:history": "node scripts/security-history-preflight.mjs",
+    "check": "tsc --noEmit",
+    "test": "node --import tsx --test --test-concurrency=3 tests/*.test.mjs"
+  },
+  "dependencies": {
+    "tsx": "^4.20.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^5.0.0",
+    "typescript": "^5.9.0",
+    "vite": "^7.0.0"
+  }
+}

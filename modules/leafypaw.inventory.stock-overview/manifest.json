@@ -1,0 +1,34 @@
+{
+  "contractVersion": "1.0",
+  "moduleId": "leafypaw.inventory.stock-overview",
+  "publisher": "leafypaw",
+  "version": "1.0.0",
+  "kind": "visual",
+  "name": {
+    "en": "Warehouse snapshot",
+    "de": "Lagerüberblick"
+  },
+  "description": {
+    "en": "A reusable metric card backed by the stock summary logic module.",
+    "de": "Eine wiederverwendbare Kennzahlenkarte mit Daten aus dem Lager-Modul."
+  },
+  "license": "SEE-LICENSE-IN-REPOSITORY",
+  "trustTier": "core",
+  "dependencies": [
+    { "moduleId": "leafypaw.inventory.stock-data", "version": "^1.0.0", "optional": false }
+  ],
+  "configSchema": "schemas/config.schema.json",
+  "capabilities": ["inventory.read"],
+  "permissions": ["stock.read"],
+  "actions": [],
+  "renderer": {
+    "component": "metric-card",
+    "dataAction": "leafypaw.inventory.stock-data#summary",
+    "config": {
+      "valueKey": "unitsOnHand",
+      "label": { "en": "Units on hand", "de": "Einheiten auf Lager" },
+      "detailKey": "activeSkus",
+      "detailLabel": { "en": "active SKUs", "de": "aktive SKUs" }
+    }
+  }
+}

@@ -1,0 +1,126 @@
+name: Squirrel CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Tests and production build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: squirrel_test
+          POSTGRES_USER: squirrel_owner
+          POSTGRES_PASSWORD: squirrel_test_owner
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U squirrel_owner -d squirrel_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.13.1
+          package-manager-cache: false
+
+      - name: Scan working tree for obvious secrets and sensitive artifacts
+        run: node scripts/security-preflight.mjs
+
+      - name: Check Git index including tracked files under ignored paths
+        run: node scripts/security-index-preflight.mjs
+
+      - name: Scan reachable Git history for obvious secrets
+        run: node scripts/security-history-preflight.mjs
+
+      - name: Set up pnpm from package.json
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Install locked dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Check TypeScript
+        run: pnpm check
+
+      - name: Check Python client interpreter
+        run: python3 -c "import sys; assert sys.version_info >= (3, 10)"
+
+      - name: Run test suite
+        env:
+          SQUIRREL_TEST_CHROME: /usr/bin/google-chrome
+          SQUIRREL_TEST_POSTGRES_DISPOSABLE: "true"
+          SQUIRREL_TEST_POSTGRES_ADMIN_URL: postgresql://squirrel_owner:squirrel_test_owner@127.0.0.1:5432/squirrel_test
+          SQUIRREL_TEST_POSTGRES_RUNTIME_URL: postgresql://squirrel_runtime:squirrel_test_runtime@127.0.0.1:5432/squirrel_test
+        run: pnpm test
+
+      - name: Build production web app
+        run: pnpm --filter @squirrel/web build
+
+      - name: Build and smoke-test the Compose stack
+        run: |
+          cp .env.example .env
+          cleanup() {
+            ci_exit_code=$?
+            docker compose down --volumes --remove-orphans || true
+            exit "$ci_exit_code"
+          }
+          trap cleanup EXIT
+          docker compose config --quiet
+          docker compose up --detach --build
+          for attempt in $(seq 1 60); do
+            if curl --fail --silent --output /dev/null http://127.0.0.1:3001/api/v1/health; then
+              curl --fail --show-error http://127.0.0.1:3001/api/v1/health
+              curl --fail --silent --show-error http://127.0.0.1:3001/ | grep -q 'id="root"'
+              curl --fail --silent --show-error http://127.0.0.1:3001/manifest.webmanifest | grep -q 'Squirrel'
+              test "$(curl --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:3001/api/v1/inventory)" = 401
+              exit 0
+            fi
+            sleep 2
+          done
+          docker compose ps
+          docker compose logs api worker
+          exit 1
+
+      - name: Verify PostgreSQL Compose startup, restart and restore
+        env:
+          SQUIRREL_TENANT_ID: compose-test
+          SQUIRREL_HOST_PORT: "33197"
+          SQUIRREL_TEST_COMPOSE_DISPOSABLE: "true"
+        run: |
+          set -eu
+          node scripts/prepare-postgres-compose.mjs
+          SQUIRREL_TOTP_KEY=$(openssl rand -hex 32)
+          export SQUIRREL_TOTP_KEY
+          stack() {
+            docker compose --env-file .env.postgres -p squirrel-pg-check -f compose.postgres.yaml "$@"
+          }
+          trap 'stack down --volumes --remove-orphans' EXIT
+          stack config --quiet
+          stack build setup
+          stack up -d --no-build
+          node --env-file=.env.postgres scripts/test-postgres-compose.mjs --cutover
+          stack down
+          stack up -d --no-build
+          node --env-file=.env.postgres scripts/test-postgres-compose.mjs --after-restart
+          recovery=$(stack exec -T --user postgres -e SQUIRREL_TEST_COMPOSE_DISPOSABLE=true database sh -s < scripts/test-postgres-recovery.sh)
+          printf '%s\n' "$recovery"
+          printf '%s\n' "$recovery" | grep -q '^Fresh cluster, new credentials, session revocation, restored grants, events, stock and tenant isolation verified\.$'

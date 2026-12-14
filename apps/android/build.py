@@ -1,0 +1,119 @@
+"""Build the Android client using the installed SDK and JDK."""
+import argparse
+import hashlib
+import os
+from pathlib import Path
+import re
+import secrets
+import shutil
+import subprocess
+import tempfile
+import zipfile
+
+app = Path(__file__).resolve().parent
+parser = argparse.ArgumentParser()
+parser.add_argument("--release", action="store_true")
+parser.add_argument("--scanner", action="store_true")
+args = parser.parse_args()
+release = args.release
+package = "de.leafypaw.squirrel" + (".scanner" if args.scanner else "") + ("" if release else ".preview")
+label = ("Squirrel Scanner" if args.scanner else "Squirrel") + ("" if release else " Preview")
+version = "1.0.0" + ("" if release else "-preview")
+prefix = "SQUIRREL_ANDROID_"
+
+
+def run(*args, capture=False, passwords=None):
+    env = {k: v for k, v in os.environ.items() if not k.startswith(prefix)}
+    env.update(passwords or {})
+    return subprocess.run(args, check=True, stdout=subprocess.PIPE if capture else None,
+                          env=env, encoding="utf-8", errors="replace").stdout
+
+
+def required(name):
+    value = os.getenv(prefix + name)
+    if not value:
+        raise SystemExit("Missing " + prefix + name)
+    return value
+
+
+with tempfile.TemporaryDirectory(prefix="squirrel-build-") as tmp:
+    work = Path(tmp)
+    if release:
+        store = Path(required("KEYSTORE")).resolve(strict=True)
+        if store.is_relative_to(app.parents[1]) or not store.is_file():
+            raise SystemExit("Keep the release keystore outside the source tree")
+        alias = required("ALIAS")
+        pin = required("CERT_SHA256").lower().replace(":", "")
+        if not re.fullmatch("[a-f0-9]{64}", pin):
+            raise SystemExit("Invalid certificate SHA-256")
+        passwords = dict(STORE_PASS=required("STORE_PASSWORD"), KEY_PASS=required("KEY_PASSWORD"))
+    else:
+        store = work / "preview.p12"
+        alias = "preview"
+        password = secrets.token_hex(24)
+        passwords = dict(STORE_PASS=password, KEY_PASS=password)
+        run("keytool", "-genkeypair", "-keystore", store, "-storetype", "PKCS12",
+            "-keyalg", "RSA", "-keysize", "3072", "-validity", "3650", "-alias", alias,
+            "-dname", "CN=Squirrel Preview", "-storepass:env", "STORE_PASS", passwords=passwords)
+
+    sdk = Path(os.getenv("ANDROID_HOME") or os.getenv("ANDROID_SDK_ROOT") or "")
+    tools = sdk / "build-tools/36.0.0"
+    android = sdk / "platforms/android-37.0/android.jar"
+    exe = ".exe" if os.name == "nt" else ""
+    aapt = tools / ("aapt2" + exe)
+    signer = tools / "lib/apksigner.jar"
+    if not android.exists() or not aapt.exists():
+        raise SystemExit("Set ANDROID_HOME to an SDK with android-37.0 and build-tools 36.0.0")
+    src = app / "src"
+    run("javac", "-d", work, src / "ServerOrigin.java", app / "test/ServerOriginTest.java")
+    run("java", "-cp", work, "de.leafypaw.squirrel.ServerOriginTest")
+    res = work / "res"
+    shutil.copytree(app / "res", res)
+    (res / "drawable-nodpi").mkdir()
+    shutil.copyfile(app.parent / "web/public/squirrel-logo-hex-maskable.png", res / "drawable-nodpi/squirrel.png")
+    manifest = work / "AndroidManifest.xml"
+    xml = (app / manifest.name).read_text(encoding="utf8")
+    if not release:
+        xml = xml.replace('versionName="1.0.0"', f'versionName="{version}"')
+    for strings in res.glob("values*/strings.xml"):
+        contents = strings.read_text(encoding="utf8").replace('name="app_name">Squirrel<', f'name="app_name">{label}<')
+        strings.write_text(contents, encoding="utf8")
+    start = "/scanner/" if args.scanner else "/"
+    (res / "values/entry.xml").write_text(f'<resources><string name="start_path" translatable="false">{start}</string></resources>', encoding="utf8")
+    manifest.write_text(xml, encoding="utf8")
+    base = work / "base.apk"
+    run(aapt, "compile", "--dir", res, "-o", work / "res.zip")
+    run(aapt, "link", "-I", android, "--manifest", manifest, "--java", work / "gen",
+        "--rename-manifest-package", package, "-o", base, work / "res.zip")
+    classes = work / "classes"
+    run("javac", "-encoding", "UTF-8", "--release", "11", "-classpath", android, "-d", classes,
+        *src.glob("*.java"), *(work / "gen").rglob("*.java"))
+    with zipfile.ZipFile(work / "classes.jar", "w") as jar:
+        for path in classes.rglob("*.class"):
+            jar.write(path, path.relative_to(classes))
+    run("java", "-cp", tools / "lib/d8.jar", "com.android.tools.r8.D8", "--min-api", "28",
+        "--lib", android, "--output", work, work / "classes.jar")
+    with zipfile.ZipFile(base, "a") as apk:
+        apk.write(work / "classes.dex", "classes.dex")
+    aligned = work / "aligned.apk"
+    run(tools / ("zipalign" + exe), "-P", "16", "4", base, aligned)
+    artifact = "Squirrel-Scanner" if args.scanner else "Squirrel"
+    signed = work / f"{artifact}-{version}.apk"
+    run("java", "-jar", signer, "sign", "--ks", store, "--ks-key-alias", alias,
+        "--ks-pass", "env:STORE_PASS", "--key-pass", "env:KEY_PASS", "--v4-signing-enabled",
+        "false", "--out", signed, aligned, passwords=passwords)
+    report = run("java", "-jar", signer, "verify", "--verbose", "--print-certs", signed, capture=True)
+    certs = re.findall(r"Signer #\d+ certificate SHA-256 digest: ([0-9a-f]{64})", report)
+    if len(certs) != 1 or (release and certs[0] != pin):
+        raise SystemExit("Unexpected signing certificate")
+    info = run(aapt, "dump", "badging", signed, capture=True)
+    for expected in [f"package: name='{package}'", f"application-label:'{label}'", f"versionName='{version}'", "versionCode='10000'",
+                     "launchable-activity: name='de.leafypaw.squirrel.MainActivity'", "application-icon-"]:
+        if expected not in info or "application-debuggable" in info:
+            raise SystemExit("Unexpected manifest: " + expected + "\n" + info[:1300])
+    out = app / "dist" / signed.name
+    out.parent.mkdir(exist_ok=True)
+    digest = hashlib.sha256(signed.read_bytes()).hexdigest()
+    shutil.copyfile(signed, out)
+    out.with_suffix(".apk.sha256").write_text(f"{digest}  {out.name}\n", encoding="ascii")
+    print(out, "\nSHA256", digest, "\nCertificate SHA256", certs[0])

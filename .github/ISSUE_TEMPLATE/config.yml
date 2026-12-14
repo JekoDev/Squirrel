@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability privately
+    url: https://github.com/JekoDev/Squirrel/security/advisories/new
+    about: Use the private form and remove credentials and personal data.

@@ -1,0 +1,33 @@
+{
+  "contractVersion": "1.0",
+  "moduleId": "leafypaw.inventory.stock-data",
+  "publisher": "leafypaw",
+  "version": "1.0.0",
+  "kind": "logic",
+  "name": {
+    "en": "Warehouse summary data",
+    "de": "Lagerkennzahlen"
+  },
+  "description": {
+    "en": "Read-only summary values for the local warehouse.",
+    "de": "Schreibgeschützte Kennzahlen für das lokale Lager."
+  },
+  "license": "SEE-LICENSE-IN-REPOSITORY",
+  "trustTier": "core",
+  "dependencies": [],
+  "configSchema": "schemas/config.schema.json",
+  "capabilities": ["inventory.read"],
+  "permissions": ["stock.read"],
+  "actions": [
+    {
+      "actionId": "summary",
+      "commandId": "inventory.read.summary",
+      "inputSchema": "schemas/summary-input.schema.json",
+      "outputSchema": "schemas/summary-output.schema.json",
+      "permission": "stock.read",
+      "risk": "read",
+      "idempotency": "not_required",
+      "timeoutMs": 3000
+    }
+  ]
+}
