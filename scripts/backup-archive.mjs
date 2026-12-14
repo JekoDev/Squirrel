@@ -1,6 +1,7 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
 import { closeSync, constants, copyFileSync, existsSync, fstatSync, fsyncSync, linkSync, mkdirSync, mkdtempSync, openSync,
-  readFileSync, readSync, rmSync, statSync, writeFileSync, writeSync } from 'node:fs';
+  readSync, rmSync, writeFileSync, writeSync } from 'node:fs';
+import {readPrivateFile} from './read-private-file.mjs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -18,11 +19,7 @@ function keyPath() {
 
 function readKey() {
   const file = keyPath();
-  const info = statSync(file);
-  if (!info.isFile() || info.size > 66 || (process.platform !== 'win32' && (info.mode & 0o077))) {
-    throw new Error('Expected a private backup key file (owner access only).');
-  }
-  const hex = readFileSync(file, 'utf8');
+  const hex = readPrivateFile(file, 66, 'Expected a private backup key file (owner access only).');
   if (!/^[a-f0-9]{64}(?:\r?\n)?$/i.test(hex)) throw new Error('Invalid backup key file.');
   return Buffer.from(hex.trim(), 'hex');
 }

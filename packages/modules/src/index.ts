@@ -1,4 +1,4 @@
-import { lstatSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
+import { closeSync, constants, fstatSync, lstatSync, openSync, readSync, readdirSync, realpathSync } from 'node:fs';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 import Ajv2020, { type ValidateFunction } from 'ajv/dist/2020.js';
 import { DomainError } from '@squirrel/domain';
@@ -189,12 +189,26 @@ function readPackageFile(packageRoot: string, relativePath: unknown, maxBytes: n
     if (info.isSymbolicLink()) throw safeError('MODULE_SYMLINK_DENIED', 'Module packages cannot reference symbolic links.');
   }
   const actual = realpathSync(current);
-  if (!within(packageRoot, actual) || !lstatSync(actual).isFile()) {
+  const expected = lstatSync(actual,{bigint:true});
+  if (!within(packageRoot, actual) || !expected.isFile()) {
     throw safeError('MODULE_PATH_INVALID', 'Module files must resolve to regular files inside the package.');
   }
-  const bytes = readFileSync(actual);
-  if (bytes.byteLength > maxBytes) throw safeError('MODULE_PACKAGE_TOO_LARGE', 'A module file exceeds the supported size limit.');
-  return bytes;
+  const fd = openSync(actual,constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
+  try {
+    const opened = fstatSync(fd,{bigint:true});
+    if (!opened.isFile() || opened.ino !== expected.ino || opened.dev !== expected.dev)
+      throw safeError('MODULE_PATH_INVALID','The module file changed while opening.');
+    if (opened.size > BigInt(maxBytes)) throw safeError('MODULE_PACKAGE_TOO_LARGE', 'A module file exceeds the supported size limit.');
+    const bytes = Buffer.alloc(Number(opened.size)+1);
+    let offset = 0;
+    while (offset < bytes.length) {
+      const count = readSync(fd,bytes,offset,bytes.length-offset,null);
+      if (!count) break;
+      offset += count;
+    }
+    if (offset !== bytes.length-1) throw safeError('MODULE_PATH_INVALID','The module file changed during reading.');
+    return bytes.subarray(0,offset);
+  } finally { closeSync(fd); }
 }
 
 function validateJsonSchema(schema: unknown, ajv: Ajv2020): ValidateFunction {

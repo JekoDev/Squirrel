@@ -26,7 +26,7 @@ export function postgresHistory(pool:PostgresConnectionPool):Store{
 // Only the user-facing pair is eligible. Suppress the whole field on a secret marker.
 export function redactHistory(value:string){
   if(/(?:password|passwd|passwort|kennwort|private.key|api[ _-]?key|secret|bearer|authorization|access[ _-]?token|refresh[ _-]?token|token\s*[:=]|cookie\s*[:=]|otpauth:|sk-[\w-]{10,}|gh[pousr]_|-----BEGIN|<think\b|<analysis\b)/iu.test(value))return '[redacted]';
-  return value.replace(/[^\s@]+@[^\s@]+/gu,'[email]')
+  return value.replace(/\S+/gu, word=>word.includes('@')?'[email]':word)
     .replace(/(?:https?|ftp):\/\/\S+/giu,'[url]')
     .replace(/\b[A-Z]{2}\d{2}(?:\s?[A-Z0-9]){11,30}\b/giu,'[account]')
     .replace(/\+?\d(?:[ .()/-]?\d){7,}/gu,'[number]')

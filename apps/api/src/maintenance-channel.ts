@@ -1,15 +1,12 @@
 import {createCipheriv,createDecipheriv,randomBytes} from 'node:crypto';
-import {readFileSync,statSync} from 'node:fs';
+import {readPrivateFile} from '../../../scripts/read-private-file.mjs';
 import {isAbsolute} from 'node:path';
 import {DomainError} from '@squirrel/domain';
 import type {AuthPrincipal} from './auth.ts';
 
 export function maintenanceKey(file:string) {
   if(!isAbsolute(file) || !file.endsWith('.key')) throw Error('Expected an absolute maintenance key path.');
-  const info=statSync(file);
-  if(!info.isFile() || info.size>66 || (process.platform!=='win32' && (info.mode&0o077)!==0))
-    throw Error('Expected a private maintenance key file.');
-  const hex=readFileSync(file,'utf8').trim();
+  const hex=readPrivateFile(file,66,'Expected a private maintenance key file.').trim();
   if(!/^[a-f0-9]{64}$/i.test(hex) || hex.toLowerCase()===process.env.SQUIRREL_TOTP_KEY?.toLowerCase())
     throw Error('Use an independent 32-byte maintenance key.');
   return Buffer.from(hex,'hex');

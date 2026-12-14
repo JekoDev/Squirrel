@@ -1,3 +1,9 @@
+function trimPunctuation(text:string, marks='?!.') {
+  let end = text.length;
+  while (end && marks.includes(text[end-1]!)) end--;
+  return text.slice(0,end);
+}
+
 type Locale = 'de' | 'en';
 type History = readonly { role: string; content: string }[];
 
@@ -19,7 +25,7 @@ type Scope = { codes:string[]; dates:string[] };
 
 function valuationScope(message:string): Scope|null {
   if (!valuationTopic.test(message)) return null;
-  let rest = message.trim().replace(/\s+/g,' ').replace(/[?!]+$/,'')
+  let rest = trimPunctuation(message.trim().replace(/\s+/g,' '),'?!')
     .replace(/^(?:wie hoch (?:ist|war) (?:der |unser )?|zeige? (?:mir )?(?:den |die )?|what (?:is|was) (?:the |our )?|show (?:me )?(?:the )?)/i,'')
     .replace(valuationTopic,' ').trim().replace(/\s+/g,' ');
   // Consume explicit warehouse codes first, even when they resemble a date.
@@ -111,12 +117,12 @@ export function shipmentQuestion(message: string, history: History, locale: Loca
   const last = history.at(-1);
   if (!topic.test(text) && last?.role === 'assistant' && last.content === shipmentPeriodQuestion[locale]
       && prior?.role === 'user' && topic.test(prior.content) && text.length <= 64
-      && (/^[1-5][.)]?$/.test(text) || periods.some(([,pattern]) => pattern.test(text)) || text.replace(/[?!.]+$/, '').match(dateToken))) {
+      && (/^[1-5][.)]?$/.test(text) || periods.some(([,pattern]) => pattern.test(text)) || trimPunctuation(text).match(dateToken))) {
     const option = /^[1-5][.)]?$/.test(text) ? periods[Number(text[0])-1] : undefined;
-    text = prior.content.replace(/[?.!]+$/, '') + ' ' + (option ? option[0].replaceAll('_',' ') : text);
+    text = trimPunctuation(prior.content) + ' ' + (option ? option[0].replaceAll('_',' ') : text);
   }
   if (!topic.test(text)) return null;
-  let rest = text.toLowerCase().replace(topic, ' ').replace(/[?!.]+$/, '').replace(/\s+/g,' ').trim();
+  let rest = trimPunctuation(text.toLowerCase().replace(topic, ' ')).replace(/\s+/g,' ').trim();
   const ask = { question: filterQuestion[locale] };
   const codes = Array.from(rest.matchAll(warehouseToken));
   if (codes.length>1) return ask;

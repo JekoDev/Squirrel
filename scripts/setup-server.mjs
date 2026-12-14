@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { existsSync, lstatSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, renameSync, writeFileSync } from 'node:fs';
+import {readPrivateFile} from './read-private-file.mjs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseEnv } from 'node:util';
@@ -35,10 +36,7 @@ export function setupServer({dir=root,run=docker,show=console.log}={}) {
       '\nSQUIRREL_TENANT_ID=main\nSQUIRREL_TENANT_NAME=Squirrel\nSQUIRREL_HOST_PORT=3001\n';
     writeFileSync(path,config,{flag:'wx',mode:0o600});
   }
-  const stat=lstatSync(path);
-  if(!stat.isFile() || (process.platform!=='win32' && (stat.mode & 0o077)!==0))
-    throw new Error('Konfiguration muss eine private Datei sein. Auf Linux nur dem Eigentümer Zugriff geben.');
-  const text=readFileSync(path,'utf8');
+  const text=readPrivateFile(path,16384,'Konfiguration muss eine private Datei sein. Auf Linux nur dem Eigentümer Zugriff geben.');
   const config=parseEnv(text);
   const token=config.SQUIRREL_BOOTSTRAP_TOKEN;
   const keys=token===undefined?schema:[...schema,'SQUIRREL_BOOTSTRAP_TOKEN'];

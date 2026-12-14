@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, renameSync, rmSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { archive } from './backup-archive.mjs';
 import { DatabaseSync } from 'node:sqlite';
@@ -74,6 +74,16 @@ export function backupDatabase(sourcePath, destinationPath) {
 }
 
 function checkpointAndRequireOffline(databasePath) {
+  // Linux allows renaming a file even while SQLite has an idle handle open.
+  // Before the first query that connection may have no WAL side files yet.
+  if (process.platform === 'linux') {
+    const target = statSync(databasePath, {bigint:true});
+    for (const entry of readdirSync('/proc/self/fd')) {
+      const open = statSync('/proc/self/fd/'+entry, {bigint:true,throwIfNoEntry:false});
+      if (open && open.dev === target.dev && open.ino === target.ino)
+        throw new Error('Database file is in use. Stop the API and worker before restoring it.');
+    }
+  }
   const db = new DatabaseSync(databasePath);
   try {
     const checkpoint = db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get();

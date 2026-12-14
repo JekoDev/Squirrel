@@ -183,7 +183,7 @@ type ConnectorProductMapping = Record<typeof connectorProductRequiredFields[numb
 
 function normalizeConnectorProductMapping(input: Record<string, string>): ConnectorProductMapping {
   const allowedFields = new Set<ConnectorProductField>([...connectorProductRequiredFields, ...connectorProductOptionalFields]);
-  const mapping: Partial<Record<ConnectorProductField, string>> = {};
+  const mapping: Partial<Record<ConnectorProductField, string>> = Object.create(null);
   for (const [field, rawPath] of Object.entries(input)) {
     if (!allowedFields.has(field as ConnectorProductField)) {
       throw new DomainError('CONNECTOR_STAGING_MAPPING_INVALID', 'The mapping contains an unsupported product field.', 400);
@@ -1036,7 +1036,7 @@ function exactPurchaseOrderNumberFromMessage(message: string): string | null {
 }
 
 function exactProductSkuFromMessage(message: string): string | null {
-  const matches = [...message.matchAll(/\b(?:sku|artikelnummer|item\s+number)\s*[:#]?\s*([A-Za-z0-9][A-Za-z0-9._/-]{0,47})\b/gi)]
+  const matches = [...message.matchAll(/\b(?:sku|artikelnummer|item\s+number)\s*(?:[:#]\s*)?([A-Za-z0-9][A-Za-z0-9._/-]{0,47})\b/gi)]
     .map((match) => match[1]!.toUpperCase());
   return matches.length === 1 ? matches[0]! : null;
 }
