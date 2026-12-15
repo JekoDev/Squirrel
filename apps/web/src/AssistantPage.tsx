@@ -1,3 +1,4 @@
+import {receivingQuestion} from '../../../packages/domain/src/receiving-question.ts';
 import {handlingCommand,type HandlingDraft,type Handling} from '../../../packages/domain/src/handling.ts';
 import {Markers} from './Handling.tsx';
 import { helpQuestion, shipmentQuestion, valuationQuestion, traceQuestion, stockQuestion } from '@squirrel/domain';
@@ -260,7 +261,8 @@ export function AssistantPage({ t, locale, isAdmin, canManageCatalog, modules, o
 
   const recent = messages.slice(-8);
   const localHistory = recent.slice(recent.reduce((start,item,i)=>item.localOnly && !item.tools?.includes('help.search') && item.content.length<=1000 ? start : i+1,0));
-  const localOnly = handlingCommand(draft)!==null || helpQuestion(draft)!==null || stockQuestion(draft,locale,localHistory)!==null || traceQuestion(draft,locale,localHistory)!==null ||
+  const localOnly = receivingQuestion(draft)!==null || handlingCommand(draft)!==null || helpQuestion(draft)!==null ||
+    stockQuestion(draft,locale,localHistory)!==null || traceQuestion(draft,locale,localHistory)!==null ||
     valuationQuestion(draft,locale,localHistory) !== null || shipmentQuestion(draft.trim(), localHistory, locale) !== null;
   const canSend = !savingHandling && !loading && (localOnly || status?.status === 'ready') && draft.trim().length > 0;
   const submit = async (event: FormEvent) => {
@@ -333,6 +335,10 @@ export function AssistantPage({ t, locale, isAdmin, canManageCatalog, modules, o
       if (!answer) throw new Error(t('brainRequestError'));
       setMessages((current) => [...current, { id: crypto.randomUUID(), role: 'assistant', content: answer, tools: usedTools,destination:status?.destination, localOnly: localOnly || response.renderer==='trace-choice' || response.renderer==='stock-choice' }]);
     } catch (issue) {
+      if(issue instanceof ApiError && issue.status===403 && receivingQuestion(message)){
+        setError(locale==='de'?'Lager nicht verfügbar. Prüfe das Lagerkürzel und deine Leserechte.':'Warehouse unavailable. Check the code and your view access.');
+        return;
+      }
       if(issue instanceof ApiError && issue.status===403 && handlingCommand(message)){
         setError(locale==='de'?'Du brauchst Katalogrechte und Schreibzugriff auf alle Lager.':'Catalog management and edit access to all warehouses are required.');
         return;

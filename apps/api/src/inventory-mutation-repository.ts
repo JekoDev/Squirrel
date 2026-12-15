@@ -1,3 +1,4 @@
+import {receivingSql,queuePage,pageSize,type ReceivingRow} from './receiving-queue.ts';
 import { sqliteTransaction } from '@squirrel/db';
 import { createHash, randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
@@ -1345,6 +1346,13 @@ function reserveOrderLine(
 }
 
 export class SqliteInventoryMutationRepository implements InventoryMutationRepository {
+  async receivingQueue(tenantId:string,sites:string[],page:number){
+    const start=(page-1)*pageSize+1;
+    const rows=this.db.prepare(receivingSql('sqlite')).all({
+      '$1':tenantId,'$2':JSON.stringify(sites),'$3':start,'$4':start+pageSize-1,
+    }) as ReceivingRow[];
+    return queuePage(rows,start);
+  }
   constructor(private readonly db: DatabaseSync, private readonly auditEvents: AuditEventRepository) {}
 
   private readQualitySerialUnits(

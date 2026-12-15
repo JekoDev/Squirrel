@@ -2208,6 +2208,23 @@ async function verifyStockReads({app,post,catalog,runtimePool,context,admin,lead
       return r.json().result;
     };
     const eastRows=await stockViaAgent(lead),westRows=await stockViaAgent(picker);
+    const queue=async headers=>{
+      const read=async page=>{
+        const r=await server.inject({method:'POST',url:'/api/v1/agent/invoke',headers,
+          payload:{version:1,tool:'receiving.queue',arguments:{page}}});
+        assert.equal(r.statusCode,200,r.body);
+        return r.json().result;
+      };
+      const groups=await read(1);
+      const pages=Math.max(...groups.map(group=>Math.ceil(group.count/5)));
+      const items=groups.flatMap(group=>group.items);
+      for(let page=2;page<=pages;page++)items.push(...(await read(page)).flatMap(group=>group.items));
+      assert.equal(items.length,groups.reduce((sum,g)=>sum+g.count,0));
+      return items;
+    };
+    const eastQueue=await queue(lead);
+    assert.ok(eastQueue.some(item=>item.lot==='DASH-IN'&&item.quantity==='1'),JSON.stringify(eastQueue));
+    assert.ok(!(await queue(picker)).some(item=>item.lot==='DASH-IN'));
     assert.ok(eastRows.some(row=>row.location===receiving.code && row.onHand==='1'));
     assert.ok(!westRows.some(row=>row.location===receiving.code));
     const handling={sku:'DASH-PO',productMarkers:['fragile'],omittedMarkedLots:0,omittedMarkers:[]};

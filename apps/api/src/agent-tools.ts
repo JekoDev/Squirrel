@@ -49,6 +49,10 @@ const handlingOutput={oneOf:[choice,success({oneOf:[{type:'array',maxItems:0},
   obj({sku:string,productMarkers:markers,visibleLots:integer,
     markedLots:list(obj({lotCode:string,markers}),8),omittedMarkedLots:integer,omittedMarkers:markers})]})]};
 const readSchemas:Record<string,Schema>={
+  'receiving.queue':success({type:'array',minItems:4,maxItems:4,items:obj({
+    stage:{type:'string',enum:['pending','held','rejectedRemaining','putaway']},count:integer,
+    items:list(obj({warehouse:string,location:string,sku:string,lot:string,quantity:string}),5),
+  })}),
   'help.search':success(list(obj({topic:string,audience:string,instruction:string}),20)),
   'inventory.summary':success(obj({activeProducts:integer,unitsOnHand:string,reservedUnits:string,
     lowStockItems:integer,openOrders:integer,customersWithOrders:integer,pendingQualityChecks:integer,

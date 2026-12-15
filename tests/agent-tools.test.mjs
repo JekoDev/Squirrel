@@ -141,7 +141,7 @@ test('agent catalog filters tools by warehouse grants and strictly validates inp
   const {agent,account,invoke,get,send}=await fixture(t);
   const adminTools=ok(await get('agent/tools'));
   assert.equal(adminTools.version,1);
-  assert.equal(adminTools.tools.length,8);
+  assert.equal(adminTools.tools.length,9);
   for(const tool of adminTools.tools){
     assert.equal(tool.version,1);
     assert.equal(tool.inputSchema.additionalProperties,false);
@@ -149,7 +149,10 @@ test('agent catalog filters tools by warehouse grants and strictly validates inp
   }
   for(const role of ['viewer','warehouse_manager']){
     const user=await account(role);
-    assert.deepEqual(ok(await get('agent/tools',user)).tools.map(t=>t.name),['help.search','inventory.summary','inventory.search','inventory.handling']);
+    assert.deepEqual(ok(await get('agent/tools',user)).tools.map(t=>t.name),['help.search','inventory.summary','inventory.search','receiving.queue','inventory.handling']);
+    assert.deepEqual(ok(await invoke('receiving.queue',{},user)).result.map(g=>g.count),[0,0,0,0]);
+    assert.equal((await invoke('receiving.queue',{warehouseCode:'MAIN'},user)).statusCode,403);
+    assert.equal((await invoke('receiving.queue',{warehouseCode:'*'},user)).statusCode,422);
     assert.deepEqual(ok(await invoke('inventory.handling',{query:'MOSS'},user)).result,[]);
     assert.equal((await invoke('product.propose_create',create,user)).statusCode,403);
     assert.deepEqual(ok(await invoke('inventory.search',{query:'MOSS'},user)).result,[]);

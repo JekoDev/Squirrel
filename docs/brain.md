@@ -2,6 +2,8 @@
 
 Squirrel Brain is optional. With no provider configured, the rest of Squirrel remains usable and no model request is made.
 
+Try **Offene Wareneingänge** or **Receiving queue** to see outstanding inspections, holds, rejected stock still present and pending putaway. This local read uses the current warehouse grants and works without model access. Filter by exact code with **Offene Wareneingänge Lager MAIN Seite 2** or **Receiving queue warehouse MAIN page 2**. Replace MAIN with your warehouse code. Each stage lists up to five lines, oldest first. A split receipt may appear in several stages. Locations identify the original receipt or putaway source. The [agent tool](agent-tools.md) uses the same query.
+
 ## External model access and daily input limits
 
 The server operator configures a provider and credentials. An administrator selects the external model for the workspace. Under **Squirrel Brain → Manage access and daily limits** choose an active account, enter a daily allowance such as 2,000 and select **Allow with limit**. **Revoke access** sets the limit to zero. Non-admin users start with no external access. Admins start without a cap and can set a limit for themselves. Local help, built-in stock lookups and local models remain available under their usual permissions.

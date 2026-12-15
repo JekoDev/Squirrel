@@ -110,6 +110,12 @@ async function check(mobile){
     const revoke=await activateAndRead(quotas.locator('button[type=button]'),'brain/quotas');
     assert.equal(revoke.dailyLimit,0);
     // Product and lot markers stay local even after external access is revoked.
+    await page.locator('#assistant-message:enabled').fill(mobile?'Offene Wareneingänge':'Receiving queue');
+    const queue=await activateAndRead(page.locator('.assistant-composer button'),'brain/assist');
+    assert.equal(queue.providerId,'squirrel-local');
+    assert.deepEqual(queue.usedTools,['receiving.queue']);
+    await page.getByText(mobile?'Prüfung ausstehend ·':'Awaiting inspection ·',{exact:false}).first().waitFor();
+    assert.equal(calls.length,2);
     const markers=async text=>{
       await page.locator('#assistant-message:enabled').fill(text);
       const localReply=await activateAndRead(page.locator('.assistant-composer button'),'brain/assist');

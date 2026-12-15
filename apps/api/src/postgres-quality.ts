@@ -1,3 +1,4 @@
+import {receivingSql,queuePage,pageSize,type ReceivingRow} from './receiving-queue.ts';
 import { randomUUID } from 'node:crypto';
 import { PostgresAuditEventWriter, withPostgresTenantTransaction, type PostgresConnectionPool, type PostgresQueryClient } from '@squirrel/db';
 import { DomainError, parseQuantity, formatQuantity } from '@squirrel/domain';
@@ -96,6 +97,12 @@ type Operations = 'listQualityInspections' | 'listPutawayTasks' | 'inspectQualit
 
 export class PostgresQualityRepository implements Pick<InventoryMutationRepository,Operations> {
   constructor(private readonly pool: PostgresConnectionPool) {}
+
+  receivingQueue(tenantId:string,sites:string[],page:number){
+    const start=(page-1)*pageSize+1;
+    return withPostgresTenantTransaction(this.pool,tenantId,async client=>
+      queuePage(await rows<ReceivingRow>(client,receivingSql('postgres'),[tenantId,sites,start,start+pageSize-1]),start));
+  }
 
   listQualityInspections(tenantId: string, sites?: readonly string[]) {
     return withPostgresTenantTransaction(this.pool,tenantId,c => inspections(c,tenantId,sites));

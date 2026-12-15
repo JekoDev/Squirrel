@@ -171,6 +171,60 @@ test('context notes preserve scope, reject lost updates and audit revisions with
   }finally{db.close();}
 });
 
+test('receiving queue tracks split receipts without sending notes or changing stock',async t=>{
+  const app=await createApp(t);
+  const warehouse=(await app.inject('/api/v1/warehouses')).json().find(w=>w.id==='warehouse-main').code;
+  const ask=async(message,locale='en')=>{
+    const r=await app.inject({method:'POST',url:'/api/v1/brain/assist',payload:{message,locale,localOnly:true}});
+    assert.equal(r.statusCode,200,r.body);
+    assert.equal(r.json().providerId,'squirrel-local');
+    return r.json();
+  };
+  const queue=async()=>{
+    const r=await app.inject({method:'POST',url:'/api/v1/agent/invoke',
+      payload:{version:1,tool:'receiving.queue',arguments:{warehouseCode:warehouse}}});
+    assert.equal(r.statusCode,200,r.body);
+    return r.json().result;
+  };
+  const receipt=await post(app,'/api/v1/receipts',{sku:'MOSS-001',locationId:'loc-receiving',quantity:'6',lotCode:'QUEUE-001'},'queue-receipt');
+  assert.equal(receipt.statusCode,201,receipt.body);
+  const first=await ask('Offene Wareneingänge Lager '+warehouse,'de');
+  assert.deepEqual(first.usedTools,['receiving.queue']);
+  assert.match(first.answer,/Prüfung ausstehend · 1/);
+  assert.match(first.answer,/MOSS-001 \/ QUEUE-001 \/ 6/);
+  const ambiguous=await ask('Receiving queue warehouse A or B');
+  assert.deepEqual(ambiguous.usedTools,[]);
+  assert.doesNotMatch(ambiguous.answer,/QUEUE-001/);
+  assert.deepEqual((await queue()).map(g=>g.count),[1,0,0,0]);
+  const split=await post(app,'/api/v1/quality-inspections/'+receipt.json().qualityInspectionId+'/inspect',{
+    acceptedQuantity:'3',heldQuantity:'2',rejectedQuantity:'1',quarantineLocationId:'loc-quarantine',reason:'Private inspection notes',
+  },'queue-inspect');
+  assert.equal(split.statusCode,201,split.body);
+  const after=await queue();
+  assert.deepEqual(after.map(g=>g.count),[0,1,1,1]);
+  assert.deepEqual(after.flatMap(g=>g.items.map(i=>i.quantity)),['2','1','3']);
+  const summary=await ask('Open receiving tasks');
+  assert.match(summary.answer,/Awaiting putaway · 1/);
+  assert.doesNotMatch(summary.answer,/Private inspection notes|loc-receiving/);
+  assert.deepEqual(await queue(),after);
+  for(let i=1;i<=101;i++){
+    const r=await post(app,'/api/v1/receipts',{sku:'MOSS-001',locationId:'loc-receiving',quantity:'1',lotCode:'PAGE-'+i},'queue-page-'+i);
+    assert.equal(r.statusCode,201,r.body);
+  }
+  const pageOne=await queue();
+  assert.deepEqual(pageOne.map(g=>g.count),[101,1,1,1]);
+  assert.equal(pageOne[0].items.length,5);
+  const pageTwo=await ask('Offene Wareneingänge Lager '+warehouse+' Seite 2','de');
+  assert.match(pageTwo.answer,/Seite 2 \/ 21/);
+  assert.match(pageTwo.answer,/Prüfung ausstehend · 101/);
+  const secondLots=pageTwo.answer.match(/PAGE-\d+/g);
+  assert.equal(secondLots.length,5);
+  assert.ok(pageOne[0].items.every(item=>!secondLots.includes(item.lot)));
+  assert.doesNotMatch(pageTwo.answer,/QUEUE-001/);
+  assert.equal((await ask('Receiving queue page 21')).answer.match(/PAGE-\d+/g).length,1);
+  assert.deepEqual((await ask('Receiving queue page 0')).usedTools,[]);
+});
+
 test('Brain handling markers stay local and require explicit, versioned confirmation',async t=>{
   const app=await createApp(t);
   const read=async()=> (await app.inject('/api/v1/inventory')).json().find(r=>r.sku==='MOSS-001'&&r.lots.length);

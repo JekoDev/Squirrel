@@ -1,5 +1,7 @@
 import {createBrainHistory,registerBrainHistory,sqliteHistory} from './brain-history.ts';
 import {registerAgentTools} from './agent-tools.ts';
+import {receivingTool} from './receiving-answer.ts';
+import {receivingQuestion} from '../../../packages/domain/src/receiving-question.ts';
 import {encodeJson} from './json-response.ts';
 import {registerConfirmations,sqliteConfirmations} from './order-confirmations.ts';
 import { decideReorder, schedule, sqliteReorders, tickReorders, type ReorderApproval, type ScheduleSettings } from './reorders.ts';
@@ -3647,6 +3649,7 @@ function assembleServer(options: ServerOptions, tenantId: string, moduleRegistry
   app.addHook('onClose', async () => { await services.close(); });
   const moduleDescriptors = moduleRegistry.list();
   const brainTools = buildBrainTools(catalogRepository, warehouseAccess, inventoryReadRepository, recallTraceRepository, procurementRepository);
+  const receiving=receivingTool(services.quality,warehouseAccess);
   registerAuth(app, authRepository, {
     resetPreview: services.resetPreview,
     tenantId, warehouseAccess, allowedHostnames, allowedOrigins, proxyPeers,
@@ -3658,7 +3661,7 @@ function assembleServer(options: ServerOptions, tenantId: string, moduleRegistry
   });
   registerConfirmations(app,services.confirmations,warehouseAccess);
   registerAgentTools(app,{
-    catalog:catalogRepository, access:warehouseAccess, auth:authRepository, reads:brainTools,
+    catalog:catalogRepository, access:warehouseAccess, auth:authRepository, reads:[...brainTools,receiving.tool],
     proposals:[
       ()=>buildProductCreateProposalTool({catalog:catalogRepository}),
       expectedSku=>buildProductUpdateProposalTool({catalog:catalogRepository,expectedSku}),
@@ -3949,10 +3952,11 @@ function assembleServer(options: ServerOptions, tenantId: string, moduleRegistry
     const valuation = valuationQuestion(message,locale,request.body.history ?? []);
     const stockRequest=stockQuestion(message,locale,request.body.history ?? []);
     const handling=handlingCommand(message);
+    const queue=receivingQuestion(message);
     const traceRequest = traceQuestion(message,locale,request.body.history ?? []);
-    if (request.body.localOnly && !helpQuery && !shipment && !valuation && !traceRequest && !stockRequest && !handling)
+    if (request.body.localOnly && !helpQuery && !shipment && !valuation && !traceRequest && !stockRequest && !handling && !queue)
       throw new DomainError('LOCAL_CONTEXT_EXPIRED','Repeat the full local report question.',409);
-    const selection = helpQuery || shipment || valuation || traceRequest || stockRequest || handling ? null : await tenantBrainProvider(actor.tenantId);
+    const selection = helpQuery || shipment || valuation || traceRequest || stockRequest || handling || queue ? null : await tenantBrainProvider(actor.tenantId);
     const configured=selection?.provider;
     if(configured?.provider?.remote && (request.body.historyDays??0)!==historyLog.retention(actor.tenantId))
       throw new DomainError('AI_PROVIDER_CHANGED','Review external history retention before sending.',409);
@@ -3984,6 +3988,18 @@ function assembleServer(options: ServerOptions, tenantId: string, moduleRegistry
           providerId:'squirrel-local',usedTools,outcome:'answered',durationMs:Date.now()-startedAt,
         },actor.id);
         const answer=[guide!.topic,guide!.instruction,guide!.audience].filter(Boolean).join('\n\n');
+        return {status:'answered',answer,providerId:'squirrel-local',usedTools};
+      }
+      if(queue){
+        if(!hasPermission(actor.role,receiving.tool.permission))throw new DomainError('FORBIDDEN','Stock access required.',403);
+        const answer=queue==='clarify'
+          ?(locale==='de'?'Welches Lager meinst du? Zum Beispiel „Offene Wareneingänge Lager MAIN“.'
+            :'Which warehouse do you mean? Try “Receiving queue warehouse MAIN”.')
+          :await receiving.answer(queue,actor,locale);
+        const usedTools=queue==='clarify'?[]:[receiving.tool.definition.name];
+        await audit(auditEvents,actor.tenantId,'brain.assist','brain_request',requestId,{
+          providerId:'squirrel-local',usedTools,outcome:queue==='clarify'?'clarification':'answered',durationMs:Date.now()-startedAt,
+        },actor.id);
         return {status:'answered',answer,providerId:'squirrel-local',usedTools};
       }
       if(handling){
