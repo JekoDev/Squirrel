@@ -36,10 +36,22 @@ pub fn origin(value: &str) -> Option<String> {
     {
         return None;
     }
+    let authority = authority.trim_end_matches('/');
+    if authority.ends_with(':') || authority.contains('%') {
+        return None;
+    }
     let url = Url::parse(value).ok()?;
     let local = match url.host()? {
         Host::Domain("localhost") => true,
-        Host::Ipv4(ip) => ip.is_loopback(),
+        Host::Domain(name) if name.ends_with('.') => return None,
+        Host::Ipv4(ip) => {
+            // The URL parser also accepts shortened and non-decimal IPv4 forms.
+            // Only grant local HTTP access to an address the user can read in full.
+            if authority.split(':').next()? != ip.to_string() {
+                return None;
+            }
+            ip.is_loopback()
+        }
         Host::Ipv6(ip) => ip.is_loopback(),
         _ => false,
     };
@@ -107,6 +119,14 @@ mod tests {
             "https://host/foo/..",
             "https://host\\other",
             "https://host:0",
+            "https://host:",
+            "https://host.",
+            "http://127.1:8080",
+            "http://2130706433",
+            "http://0177.0.0.1",
+            "http://0x7f000001",
+            "http://%6cocalhost",
+            "https://192.0.02.1",
             "https://host\n",
         ] {
             assert_eq!(origin(value), None, "{value}");

@@ -13,6 +13,45 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  desktop:
+    name: Windows desktop and MSIX
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the locked Windows client and verify ZIP updates and MSIX contents
+        working-directory: apps/desktop
+        run: |
+          cargo fetch --locked --target x86_64-pc-windows-msvc
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo test --release --locked --offline
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ./package.ps1
+      - name: Install, update and remove a test-signed package on a fresh runner
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && runner.environment == 'github-hosted'
+        shell: powershell
+        env:
+          SQUIRREL_DISPOSABLE_MSIX: "true"
+          SQUIRREL_TEST_RUNNER: ${{ runner.environment }}
+        run: ./apps/desktop/test-msix.ps1
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.13.1
+          package-manager-cache: false
+      - name: Set up pnpm from package.json
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - name: Run WebView2 session checks against an isolated API
+        run: |
+          pnpm install --frozen-lockfile
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          pnpm --filter @squirrel/web build
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node --import tsx scripts/check-desktop.mjs
+
   android:
     name: Android app and scanner previews
     runs-on: ubuntu-latest

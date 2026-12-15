@@ -15,8 +15,12 @@ Enter your trusted HTTPS server origin without a path. Loopback HTTP is for loca
 
 Private browsing is the default. Remembering a login uses a persistent WebView2 profile separated by server origin. Only use this on your own Windows account. Server expiry still applies. Closing the workspace returns to server selection. **Sign out before switching servers or disabling persistence.** Switching to private mode leaves existing persistent cookies and site data on disk.
 
+Enter IPv4 addresses in full dotted decimal form, such as `http://127.0.0.1:3001`. The client rejects shortened or non-decimal IPv4 forms and encoded hostnames.
+
 ## Build and verify from source
 
 Use Rust stable x64 MSVC, Visual Studio C++ build tools, Windows SDK and PowerShell 7. From apps/desktop run `cargo fetch --locked`, `cargo test --locked --release` and `.\package.ps1`. The latter runs offline and checks ZIP installation, replacement, backup, tamper rejection and MSIX unpacked contents under the Cargo target directory. Outputs are in dist. From the repository root with dependencies installed and web built, run `node --import tsx scripts/check-desktop.mjs` for the separate WebView2 session test against a disposable SQLite API.
 
-The unsigned MSIX is for packaging checks only. For distribution, set a higher manifest version, build with `-Publisher` matching the release certificate subject, sign and timestamp with the release key, verify with SignTool, regenerate published hashes and test installation, upgrade and removal on a clean Windows machine.
+The [Windows CI job](../../.github/workflows/ci.yml) builds from Cargo.lock and runs the ZIP, MSIX and WebView2 checks. Pushes to main also run [test-msix.ps1](test-msix.ps1) on an isolated GitHub-hosted Windows runner. It assigns a temporary package identity and publisher, signs two package versions containing the same executable, checks the installed version, package family and executable hash, then removes the package and test certificate. The temporary certificate is trusted only on the runner. No release credentials or package uploads are involved.
+
+The unsigned MSIX is for packaging checks only. For distribution, set a higher manifest version, build with `-Publisher` matching the release certificate subject, sign and timestamp with the release key, verify with SignTool, regenerate published hashes and test installation, upgrade and removal on a clean Windows machine with the real release identity.
