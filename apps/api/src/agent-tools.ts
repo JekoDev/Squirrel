@@ -1,4 +1,5 @@
 import {createHash,randomUUID} from 'node:crypto';
+import {encodeJson} from './json-response.ts';
 import {Ajv, type ValidateFunction} from 'ajv';
 import type {FastifyInstance} from 'fastify';
 import {DomainError} from '@squirrel/domain';
@@ -137,8 +138,8 @@ export function registerAgentTools(app:FastifyInstance,deps:Dependencies){
     const entry=registry.get(tool);
     if(!entry || !hasPermission(actor.role,entry.info.permission))throw forbidden();
     const checked=(value:unknown)=>{
-      const result=JSON.parse(JSON.stringify(value));
-      if(!entry.validate(result))throw new DomainError('AGENT_RESULT_INVALID','Unexpected tool result.',500);
+      const result=encodeJson(value);
+      if(!entry.validate(JSON.parse(result)))throw new DomainError('AGENT_RESULT_INVALID','Unexpected tool result.',500);
       return result;
     };
     if(entry.build)await deps.access.requireAllWarehouseAccess(actor,'edit');

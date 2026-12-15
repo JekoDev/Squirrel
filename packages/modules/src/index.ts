@@ -189,14 +189,15 @@ function readPackageFile(packageRoot: string, relativePath: unknown, maxBytes: n
     if (info.isSymbolicLink()) throw safeError('MODULE_SYMLINK_DENIED', 'Module packages cannot reference symbolic links.');
   }
   const actual = realpathSync(current);
-  const expected = lstatSync(actual,{bigint:true});
-  if (!within(packageRoot, actual) || !expected.isFile()) {
+  if (!within(packageRoot, actual)) {
     throw safeError('MODULE_PATH_INVALID', 'Module files must resolve to regular files inside the package.');
   }
-  const fd = openSync(actual,constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
+  const fd = openSync(actual,constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0) | (constants.O_NOCTTY ?? 0));
   try {
     const opened = fstatSync(fd,{bigint:true});
-    if (!opened.isFile() || opened.ino !== expected.ino || opened.dev !== expected.dev)
+    const expected = lstatSync(current,{bigint:true});
+    if (!opened.isFile() || opened.nlink !== 1n || !expected.isFile() || realpathSync(current) !== actual ||
+        opened.ino !== expected.ino || opened.dev !== expected.dev)
       throw safeError('MODULE_PATH_INVALID','The module file changed while opening.');
     if (opened.size > BigInt(maxBytes)) throw safeError('MODULE_PACKAGE_TOO_LARGE', 'A module file exceeds the supported size limit.');
     const bytes = Buffer.alloc(Number(opened.size)+1);
@@ -206,7 +207,10 @@ function readPackageFile(packageRoot: string, relativePath: unknown, maxBytes: n
       if (!count) break;
       offset += count;
     }
-    if (offset !== bytes.length-1) throw safeError('MODULE_PATH_INVALID','The module file changed during reading.');
+    const after = fstatSync(fd,{bigint:true});
+    if (offset !== bytes.length-1 || opened.ctimeNs !== after.ctimeNs || opened.mtimeNs !== after.mtimeNs ||
+        opened.size !== after.size || opened.nlink !== after.nlink)
+      throw safeError('MODULE_PATH_INVALID','The module file changed during reading.');
     return bytes.subarray(0,offset);
   } finally { closeSync(fd); }
 }

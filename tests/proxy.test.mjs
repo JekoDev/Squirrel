@@ -90,6 +90,23 @@ test('proxy mode rejects ambiguous addresses, direct access, bootstrap and misma
   assert.equal(other.statusCode,200);
 });
 
+test('login request limits precede body and workspace checks and isolate proxy clients',async t=>{
+  const {settings,cleanup}=await fixture(t);
+  const app=buildServer({...settings,trustedProxyIps:['192.0.2.2']});
+  cleanup.push(()=>app.close());
+  const attempt=(ip,payload)=>app.inject({method:'POST',url:login,remoteAddress:'192.0.2.2',
+    headers:{host,origin,'x-forwarded-for':ip},payload});
+  for(let i=0;i<60;i++){
+    const response=await attempt(i%2?'::ffff:192.0.2.9':'192.0.2.9',i%2?{}:{...credentials,tenantId:'missing'});
+    assert.equal(response.statusCode,i%2?400:404);
+  }
+  const limited=await attempt('192.0.2.9',credentials);
+  assert.equal(limited.statusCode,429);
+  assert.equal(limited.json().error.code,'LOGIN_RATE_LIMITED');
+  assert.ok(Number(limited.headers['retry-after'])>0 && Number(limited.headers['retry-after'])<=60);
+  assert.equal((await attempt('192.0.2.10',credentials)).statusCode,200);
+});
+
 test('local HTTPS reverse proxy overwrites client headers and preserves Secure cookies, CSRF and throttling',async t=>{
   const {dir,settings,cleanup}=await fixture(t);
   const keyFile=join(dir,'tls.key'), certFile=join(dir,'tls.crt');

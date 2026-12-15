@@ -376,6 +376,30 @@ async function replaceWarehouseGrants(
   await transaction.replaceUserWarehouseGrants(userId, grants, updatedAt);
 }
 
+// Bound work before parsing credentials or querying a tenant. The database separately
+// enforces persistent failed-attempt limits across processes, accounts and addresses.
+function loginRequestLimit() {
+  const windows=new Map<string,{until:number;count:number}>();
+  return async (request:FastifyRequest,reply:FastifyReply)=>{
+    const now=performance.now();
+    // Fixed expiries keep entries in insertion order. Cleanup is amortized O(1).
+    for(const [key,bucket] of windows){
+      if(bucket.until>now)break;
+      windows.delete(key);
+    }
+    const address=createHash('sha256').update(request.squirrelClientAddress).digest('hex');
+    let bucket=windows.get(address);
+    if(!bucket && windows.size<4096){
+      bucket={until:now+60_000,count:0};
+      windows.set(address,bucket);
+    }
+    if(!bucket || ++bucket.count>60){
+      reply.header('Retry-After',bucket?Math.ceil((bucket.until-now)/1000):60);
+      throw new DomainError('LOGIN_RATE_LIMITED','Too many sign-in attempts. Try again later.',429);
+    }
+  };
+}
+
 export function registerAuth(
   app: FastifyInstance,
   repository: AuthRepository,
@@ -557,6 +581,8 @@ export function registerAuth(
   });
 
   app.post<{ Body: { tenantId?: string; username: string; password: string; otp?: string; enrollmentProof?: string } }>('/api/v1/auth/login', {
+    bodyLimit:4096,
+    onRequest:loginRequestLimit(),
     schema: { body: { type: 'object', additionalProperties: false, required: ['username', 'password'], properties: {
       tenantId: { type: 'string', minLength: 1, maxLength: 80, pattern: TENANT_ID_PATTERN },
       username: { type: 'string', minLength: 3, maxLength: 48 },

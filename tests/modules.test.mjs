@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cp, mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, link, mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -126,6 +126,11 @@ test('module loader rejects capabilities, unsafe package paths and remote schema
     dependencies: [], configSchema: 'schemas/config.schema.json', capabilities: ['inventory.read'], permissions: ['stock.read'], actions: [],
   };
 
+  await makePackage('linked', baseManifest, null);
+  await link(join(root,'linked','manifest.json'),join(root,'alias.json'));
+  assert.throws(()=>loadModuleDirectory(root,options),{code:'MODULE_PATH_INVALID'});
+  await rm(join(root,'alias.json'));
+  await rm(join(root,'linked'),{recursive:true});
   await makePackage('unknown-capability', { ...baseManifest, moduleId: 'leafypaw.test.capability', capabilities: ['system.shell'] }, {
     type: 'object', additionalProperties: false,
   });

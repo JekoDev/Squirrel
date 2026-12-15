@@ -22,6 +22,7 @@ Use the proxy's exact IP **as seen by the API socket**. A comma-separated list c
 - Each forwarded request requires an allowed peer, exactly one unscoped IPv4 or IPv6 address and a Host matching an explicitly configured HTTPS origin. When present, browser Origin must equal that public origin. Forwarded host and protocol do not affect these checks. HTTPS origins force Secure cookies.
 - Missing, malformed and multi-address client headers are rejected. The exception for internal probes is a direct loopback GET to `/api/v1/health` with an allowed loopback Host and no client address header.
 - Login, authenticator setup, password changes and recovery use the normalized address. IPv4-mapped IPv6 addresses share an address counter with the corresponding IPv4 address. The separate per-account limit applies across addresses.
+- Each API process also allows 60 login requests per address per fixed minute, including successful and malformed attempts. It checks this before reading the login body or looking up the workspace. A shared connection shares this allowance. HTTP 429 includes a Retry-After header for this limit. At 4,096 active address windows, new addresses must wait for capacity. The database still enforces the separate failed-attempt limits across processes.
 
 ## Verification
 

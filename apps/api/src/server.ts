@@ -1,5 +1,6 @@
 import {createBrainHistory,registerBrainHistory,sqliteHistory} from './brain-history.ts';
 import {registerAgentTools} from './agent-tools.ts';
+import {encodeJson} from './json-response.ts';
 import {registerConfirmations,sqliteConfirmations} from './order-confirmations.ts';
 import { decideReorder, schedule, sqliteReorders, tickReorders, type ReorderApproval, type ScheduleSettings } from './reorders.ts';
 import {remoteProfiles,destinationId} from './brain-profiles.ts';
@@ -2645,10 +2646,10 @@ export function registerProductSupplierRoutes(app: FastifyInstance,
       }
       await warehouseAccess.requireAllWarehouseAccess(actor, 'edit');
       reply.type('application/json; charset=utf-8');
-      return productSupplierRepository.replace(
+      return encodeJson(await productSupplierRepository.replace(
         { tenantId: actor.tenantId, actorId: actor.id }, request.params.productId,
         request.body.expectedVersion, request.body.suppliers,
-      );
+      ));
     });
 }
 

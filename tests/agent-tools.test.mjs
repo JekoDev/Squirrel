@@ -43,6 +43,17 @@ function ok(response){
 }
 const create={sku:'demo-094',name:'Pine tray',category:'Propagation',uom:'pcs',reorderPoint:'4'};
 
+test('agent JSON preserves markup characters in the signed draft without emitting literal markup',async t=>{
+  const {invoke,decide}=await fixture(t);
+  const name='Pine <tray> & oak';
+  const response=await invoke('product.propose_create',{...create,name});
+  const proposal=ok(response);
+  assert.match(response.headers['content-type'],/^application\/json/);
+  assert.doesNotMatch(response.body,/[<>&]/);
+  assert.equal(proposal.draft.name,name);
+  ok(await decide(proposal));
+});
+
 test('agent approval is recorded on the product event and an audit failure rolls back the change',async t=>{
   const dir=mkdtempSync(join(tmpdir(),'squirrel-agent-'));
   const {invoke,decide,get}=await fixture(t,dir);

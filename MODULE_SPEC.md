@@ -5,6 +5,8 @@
 
 ## Implemented runtime slice (2026-12-03)
 
+Install module manifests and schemas as independent regular files. The loader rejects symbolic links and files with additional hard links. Copy files into an operator-controlled directory and finish updates before starting the API.
+
 The contract below describes the wider architecture target; the current implementation supports a deliberately smaller local subset:
 
 - The API loads declarative packages from the local `modules/` directory. A SQLite or PostgreSQL lifecycle registry stores per-tenant enablement and the package version last recorded for that tenant. New tenants start with only the two bundled core packages enabled. Existing tenant settings are preserved. Admins can enable or disable a package in the Module Library. Tenant changes use optimistic state versions, block disabling required dependencies or modules used by the current dashboard/draft, enforce activation before layout save/publish/restore, and write audit/outbox events transactionally.

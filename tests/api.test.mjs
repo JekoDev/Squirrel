@@ -835,11 +835,14 @@ test('preferred product suppliers round replenishment suggestions and purchase o
     expectedVersion: product.version,
     suppliers: [
       { supplierId: preferred.json().id, supplierSku: 'PACK-20', unitCost: '2.25', currencyCode: 'EUR', orderMultiple: '3', minimumOrderQuantity: '5', leadTimeDays: 4, preferred: true },
-      { supplierId: alternate.json().id, supplierSku: 'PACK-ALT', unitCost: '2.10', currencyCode: 'EUR', orderMultiple: '2', minimumOrderQuantity: '2' },
+      { supplierId: alternate.json().id, supplierSku: 'PACK<ALT>&', unitCost: '2.10', currencyCode: 'EUR', orderMultiple: '2', minimumOrderQuantity: '2' },
     ],
   } });
   assert.equal(association.statusCode, 200, JSON.stringify(association.json()));
   assert.equal(association.json().suppliers.length, 2);
+  assert.match(association.headers['content-type'],/^application\/json/);
+  assert.doesNotMatch(association.body,/[<>&]/);
+  assert.equal(association.json().suppliers.find(item=>item.supplierId===alternate.json().id).supplierSku,'PACK<ALT>&');
   assert.equal(association.json().productVersion, product.version + 1);
 
   const offers = await app.inject(`/api/v1/products/${product.id}/suppliers`);

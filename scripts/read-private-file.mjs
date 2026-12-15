@@ -10,14 +10,23 @@ export function readProjectFile(path, limit, message) {
 }
 
 function readCheckedFile(path, limit, message, privateOnly) {
-  const expected = lstatSync(path,{bigint:true});
-  if (!expected.isFile()) throw new Error(message);
-  if (!privateOnly && expected.size > BigInt(limit)) return null;
-  const fd = openSync(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
+  let fd;
+  try {
+    fd = openSync(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) |
+      (constants.O_NONBLOCK ?? 0) | (constants.O_NOCTTY ?? 0));
+  } catch (error) {
+    if (error.code === 'ENOENT') throw error;
+    throw new Error(message);
+  }
   try {
     const info = fstatSync(fd,{bigint:true});
-    if (!info.isFile() || info.dev !== expected.dev || info.ino !== expected.ino ||
-        info.size > BigInt(limit) || (privateOnly && process.platform !== 'win32' && (info.mode & 0o077n) !== 0n)) {
+    const expected = lstatSync(path,{bigint:true});
+    if (!info.isFile() || !expected.isFile() || info.dev !== expected.dev || info.ino !== expected.ino ||
+        (privateOnly && (info.nlink !== 1n || (process.platform !== 'win32' && (info.mode & 0o077n) !== 0n)))) {
+      throw new Error(message);
+    }
+    if (info.size > BigInt(limit)) {
+      if (!privateOnly) return null;
       throw new Error(message);
     }
     const data = Buffer.alloc(Number(info.size) + 1);
@@ -27,7 +36,9 @@ function readCheckedFile(path, limit, message, privateOnly) {
       if (!count) break;
       used += count;
     }
-    if (BigInt(used) !== info.size) throw new Error(message);
+    const after = fstatSync(fd,{bigint:true});
+    if (BigInt(used) !== info.size || info.ctimeNs !== after.ctimeNs || info.mtimeNs !== after.mtimeNs ||
+        info.size !== after.size || info.nlink !== after.nlink) throw new Error(message);
     return data.subarray(0,used);
   } finally {
     closeSync(fd);
