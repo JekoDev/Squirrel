@@ -235,7 +235,7 @@ For PostgreSQL, [stream an encrypted backup](docs/encrypted-backups.md#postgresq
 
 For [encrypted backups](docs/encrypted-backups.md), provision a separate backup key and run `pnpm db:backup -- --encrypted`. This produces a verified `.sqbak` archive. The default `.sqlite` path remains plaintext.
 
-To restore, stop both the API and worker, then run `pnpm db:restore -- <backup.sqbak> --confirm-restore` or supply a plain SQLite snapshot. Restore checks the backup, checkpoints the target database and refuses to replace it if the file still appears open. It revokes restored sessions before installing the database. Existing installations retain a plaintext `.pre-restore-*.sqlite` safety copy and the displaced database beside the live file. Protect this directory separately. `SQUIRREL_DB_PATH` must point to the same database used by the app.
+To restore in place, stop both the API and worker, then run `pnpm db:restore -- <backup.sqbak> --confirm-restore` or supply a closed SQLite snapshot. Set `SQUIRREL_DB_PATH` to the intended destination. For a replacement installation follow the [generation and recovery instructions](docs/encrypted-backups.md) before restoring. Restore checks the backup, checkpoints the target database and refuses to replace it if the file still appears open. It revokes sessions and saved recovery codes, isolates obsolete offline work and holds unfinished jobs for review. Existing installations retain a plaintext `.pre-restore-*.sqlite` safety copy and the displaced database beside the live file. Protect this directory separately.
 
 ### Ask for directions
 

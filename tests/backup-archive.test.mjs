@@ -133,5 +133,15 @@ test('encrypted SQLite restore validates before touching the destination and ret
   };
   assert.notEqual(readName(db),'post-snapshot');
   assert.equal(readName(file(readdirSync(file('.')).find(f=>f.includes('pre-restore')))),'post-snapshot');
+  env.SQUIRREL_DB_PATH=file('replacement.sqlite');
+  assert.match(fail('restore',backup,'--confirm-restore'),/--generation/);
+  for(const g of ['0','1.2','2147483647','1e3']){
+    assert.match(fail('restore',backup,'--confirm-restore','--generation',g),/generation/);
+  }
+  assert.ok(!existsSync(env.SQUIRREL_DB_PATH));
+  ok('restore',backup,'--confirm-restore','--generation','17');
+  const replacement=new DatabaseSync(env.SQUIRREL_DB_PATH);
+  assert.equal(replacement.prepare('SELECT reset_generation FROM tenants LIMIT 1').get().reset_generation,17);
+  replacement.close();
   clean();
 });

@@ -24,13 +24,17 @@ node scripts/backup-archive.mjs verify D:\Backups\squirrel-01.sqbak
 
 The SQLite command verifies a plaintext snapshot in a temporary directory beside the database. Only the encrypted file goes to the backup destination. Omitting the path with `--encrypted` selects a timestamped archive under `.squirrel/backups`. A destination ending in `.sqbak` also selects encryption. Normal `.sqlite` backups remain plaintext.
 
-Test recovery to a fresh path before replacing an installation. Stop API and worker before a live restore. Select the intended destination with `SQUIRREL_DB_PATH` and supply the matching key file.
+Test recovery to a fresh path before replacing an installation. Stop API and worker before a live restore. Select the intended destination with `SQUIRREL_DB_PATH` and supply the matching key file. Use a current-schema snapshot. Never remove WAL or journal files to force a restore. A pending reset in either database requires separate [workspace recovery](workspace-reset.md).
+
+When replacing the existing installation in place, the command selects a new offline generation above both the installed and archived counters. Record the reported generation outside the installation. If the destination is missing an initialized workspace, the command requires an explicit `--generation`. Also provide that option whenever the local counters may be out of date. Choose a number above every previously used generation, including work since the snapshot and previous recovery attempts. The upper limit is 2147483645. If you cannot establish that high-water mark, keep the replacement offline.
 
 ```powershell
 node scripts/sqlite-maintenance.mjs restore D:\Backups\squirrel-01.sqbak --confirm-restore
 ```
 
-Restoring revokes sessions in the staged copy. Check accounts, permissions, recovery codes and MFA configuration against changes since the snapshot. Verify the inventory and a fresh login before reopening the service. Existing databases retain two plaintext rollback files in their original directory. Restrict access and expire them under the site's retention policy.
+For a fresh destination append `--generation <number>` with your verified new number. Never run two copies with the same identity against the same external systems.
+
+Restoring revokes sessions and clears saved recovery codes in the staged copy. Pending and processing events, jobs and connector runs are held with `RESTORE_REVIEW`. Compare external receipts before considering a replay. Check accounts, permissions and MFA configuration against changes since the snapshot. Have users replace their recovery codes and recheck physical stock before entering obsolete offline work again. Verify inventory and a fresh login before reopening the service. Existing databases retain two plaintext rollback files in their original directory. Restrict access and expire them under the site's retention policy.
 
 ## PostgreSQL custom dumps
 

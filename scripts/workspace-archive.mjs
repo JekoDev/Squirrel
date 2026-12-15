@@ -10,6 +10,7 @@ import { withSqliteWorkspaceMaintenance } from '../packages/db/src/workspace-mai
 import { openTotp, totpKey } from '../apps/api/src/totp.ts';
 import { inventoryChecks } from './inventory-checks.mjs';
 import { sealStream, readProbeArchive } from './backup-archive.mjs';
+import { holdRestoredWork } from './sqlite-recovery.mjs';
 
 const limit = 64 * 1024 ** 2;
 const format = 'squirrel-workspace-sqlite-v1';
@@ -185,13 +186,7 @@ export async function restoreSqliteWorkspace(target,tenantId,file,digest,generat
     assertSqliteWorkspaceUnchanged(target,tenantId,digest);
     target.prepare('DELETE FROM auth_sessions WHERE tenant_id=?').run(tenantId);
     target.prepare('UPDATE user_accounts SET recovery_hash=NULL WHERE tenant_id=?').run(tenantId);
-    const held={};
-    for(const name of ['event_outbox','background_jobs','connector_runs']){
-      const extra=name==='connector_runs'?",completed_at=?,last_error_code='RESTORE_REVIEW'":'';
-      held[name]=target.prepare("UPDATE "+name+" SET status='dead_lettered',lease_owner=NULL,lease_expires_at=NULL,"+
-        "last_error='RESTORE_REVIEW'"+extra+" WHERE tenant_id=? AND status IN ('pending','processing')")
-        .run(...(extra?[new Date().toISOString()]:[]),tenantId).changes;
-    }
+    const held=holdRestoredWork(target,tenantId);
     target.prepare('UPDATE tenants SET reset_generation=?,reset_operation=NULL WHERE id=?').run(generation+1,tenantId);
     if(target.prepare('PRAGMA foreign_key_check').get()) throw Error('Recovery reference mismatch.');
     return {...report,generation:generation+1,held};

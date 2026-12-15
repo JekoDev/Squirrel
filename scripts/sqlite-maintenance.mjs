@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
+import { chmodSync, closeSync, constants, copyFileSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { archive } from './backup-archive.mjs';
+import { holdRestoredWork } from './sqlite-recovery.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 
@@ -51,14 +52,18 @@ export function backupDatabase(sourcePath, destinationPath) {
   if (/\.sqbak$/i.test(destination)) {
     return withSnapshot(source, file => archive('seal',backupDatabase(source,file),destination));
   }
-  mkdirSync(dirname(destination), { recursive: true });
+  mkdirSync(dirname(destination), { recursive: true, mode:0o700 });
   validateDatabaseFile(source);
 
   const db = new DatabaseSync(source);
+  let created=false;
   try {
+    // VACUUM INTO accepts an empty file. Reserve it privately before SQLite writes any bytes.
+    closeSync(openSync(destination,'wx',0o600));
+    created=true;
     db.exec(`VACUUM INTO ${sqlString(destination)}`);
   } catch (error) {
-    rmSync(destination, { force: true });
+    if(created)rmSync(destination, { force: true });
     throw error;
   } finally {
     db.close();
@@ -105,18 +110,46 @@ function withSnapshot(database, operation) {
   finally { rmSync(dir,{recursive:true,force:true}); }
 }
 
-function revokeRestoredSessions(path) {
+function recoveryState(db) {
+  if(db.prepare('SELECT 1 FROM pending_reset_setup LIMIT 1').get())
+    throw new Error('Pending workspace reset requires separate recovery review.');
+  return db.prepare(`SELECT id,reset_generation AS generation,
+    EXISTS(SELECT 1 FROM user_accounts WHERE tenant_id=tenants.id) AS initialized FROM tenants`).all();
+}
+
+function prepareRestoredDatabase(path,safetyCopy,recoveryGeneration) {
+  let prior=[];
+  if(safetyCopy){
+    const previous=new DatabaseSync(safetyCopy,{readOnly:true});
+    try { prior=recoveryState(previous); }
+    finally { previous.close(); }
+  }
   const db = new DatabaseSync(path);
   try {
-    db.exec('PRAGMA trusted_schema = OFF');
-    if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='auth_sessions'").get()) return 0;
-    return db.prepare('UPDATE auth_sessions SET revoked_at=? WHERE revoked_at IS NULL').run(new Date().toISOString()).changes;
+    db.exec('PRAGMA trusted_schema = OFF; BEGIN IMMEDIATE');
+    const archived=recoveryState(db);
+    const known=new Set(prior.filter(t=>t.initialized).map(t=>t.id));
+    const initialized=archived.filter(t=>t.initialized);
+    if(recoveryGeneration===undefined && initialized.some(t=>!known.has(t.id)))
+      throw new Error('Missing previous workspace. Supply --generation above every generation previously used.');
+    const highest=[...prior,...archived].reduce((max,t)=>Math.max(max,t.generation),0);
+    const generation=recoveryGeneration===undefined?highest+1:recoveryGeneration;
+    if(!Number.isSafeInteger(generation)||generation<=highest||generation>2147483645)
+      throw new Error('Recovery generation must exceed both the installed and archived generations and leave room for a reset.');
+    const revokedSessions=db.prepare('UPDATE auth_sessions SET revoked_at=?,reset_grant_hash=NULL WHERE revoked_at IS NULL')
+      .run(new Date().toISOString()).changes;
+    db.exec('UPDATE user_accounts SET recovery_hash=NULL WHERE recovery_hash IS NOT NULL');
+    const held=holdRestoredWork(db);
+    db.prepare(`UPDATE tenants SET reset_generation=? WHERE EXISTS
+      (SELECT 1 FROM user_accounts WHERE tenant_id=tenants.id)`).run(generation);
+    db.exec('COMMIT');
+    return {revokedSessions,held,generation:initialized.length?generation:null};
   } finally {
     db.close();
   }
 }
 
-export function restoreDatabase(backupPath, databasePath, { confirmRestore = false } = {}) {
+export function restoreDatabase(backupPath, databasePath, { confirmRestore = false,recoveryGeneration } = {}) {
   if (!confirmRestore) throw new Error('Restore requires explicit confirmation. Pass --confirm-restore after stopping the API and worker.');
   const backup = resolve(backupPath);
   const destination = resolve(databasePath);
@@ -124,11 +157,13 @@ export function restoreDatabase(backupPath, databasePath, { confirmRestore = fal
   if (/\.sqbak$/i.test(backup)) {
     return withSnapshot(destination, file => {
       archive('open',backup,file);
-      return restoreDatabase(file,destination,{confirmRestore:true});
+      return restoreDatabase(file,destination,{confirmRestore:true,recoveryGeneration});
     });
   }
+  if(['-wal','-shm','-journal'].some(suffix=>existsSync(backup+suffix)))
+    throw new Error('Use a closed SQLite snapshot without side files. Do not copy a live database.');
   validateDatabaseFile(backup);
-  mkdirSync(dirname(destination), { recursive: true });
+  mkdirSync(dirname(destination), { recursive: true, mode:0o700 });
 
   let safetyBackupPath = null;
   let displacedPath = null;
@@ -144,11 +179,12 @@ export function restoreDatabase(backupPath, databasePath, { confirmRestore = fal
   if (['-wal','-shm','-journal'].some(suffix=>existsSync(destination+suffix))) {
     throw new Error('Database side files remain. Stop the API and worker and review the database before restoring.');
   }
-  let revokedSessions;
-  copyFileSync(backup, stagingPath);
+  let recovery;
+  copyFileSync(backup, stagingPath,constants.COPYFILE_EXCL);
   try {
+    if(process.platform!=='win32')chmodSync(stagingPath,0o600);
     validateDatabaseFile(stagingPath);
-    revokedSessions = revokeRestoredSessions(stagingPath);
+    recovery = prepareRestoredDatabase(stagingPath,safetyBackupPath,recoveryGeneration);
     checkpointAndRequireOffline(stagingPath);
     validateDatabaseFile(stagingPath);
   } catch (error) {
@@ -178,13 +214,13 @@ export function restoreDatabase(backupPath, databasePath, { confirmRestore = fal
     throw error;
   }
 
-  return { databasePath: destination, safetyBackupPath, replacedDatabasePath: displacedPath, revokedSessions };
+  return { databasePath: destination, safetyBackupPath, replacedDatabasePath: displacedPath, ...recovery };
 }
 
 function printUsage() {
   console.log(`Usage:
   pnpm db:backup [--encrypted] [destination.sqlite or destination.sqbak]
-  pnpm db:restore <backup.sqlite or backup.sqbak> --confirm-restore
+  pnpm db:restore <backup.sqlite or backup.sqbak> --confirm-restore [--generation <number>]
 
 The live database defaults to ${defaultDatabasePath}. Set SQUIRREL_DB_PATH to use another file.`);
 }
@@ -204,14 +240,24 @@ function main() {
     return;
   }
   if (command === 'restore') {
-    const backupPath = args.find((argument) => !argument.startsWith('--'));
-    if (!backupPath || !args.includes('--confirm-restore')) {
+    const options=args.filter(arg=>arg!=='--confirm-restore');
+    const index=options.indexOf('--generation');
+    let recoveryGeneration;
+    if(index>=0){
+      const value=options.splice(index,2)[1];
+      if(!/^[1-9][0-9]{0,9}$/.test(value??''))throw new Error('Invalid --generation value.');
+      recoveryGeneration=Number(value);
+    }
+    const [backupPath]=options;
+    if (!backupPath || backupPath.startsWith('-') || options.length!==1 || !args.includes('--confirm-restore')) {
       printUsage();
       throw new Error('Provide a backup path and --confirm-restore. Stop the API and worker first.');
     }
-    const restored = restoreDatabase(backupPath, databasePath, { confirmRestore: true });
+    const restored = restoreDatabase(backupPath, databasePath, { confirmRestore: true,recoveryGeneration });
     console.log(`Restored database: ${restored.databasePath}`);
     console.log(`Revoked restored sessions: ${restored.revokedSessions}`);
+    if(restored.generation!==null)console.log('Offline generation:',restored.generation);
+    console.log('Held for recovery review:',restored.held);
     if (restored.safetyBackupPath) console.log(`Pre-restore safety backup: ${restored.safetyBackupPath}`);
     if (restored.replacedDatabasePath) console.log(`Previous database file retained at: ${restored.replacedDatabasePath}`);
     return;
