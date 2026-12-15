@@ -1,0 +1,36 @@
+# Overlay for an initialized squirrel-wizard project with a dedicated DNS name.
+services:
+  api:
+    ports: !reset []
+    networks: [default, edge]
+    environment:
+      SQUIRREL_ALLOWED_HOSTS: "localhost,127.0.0.1,${SQUIRREL_DOMAIN:?Missing domain}"
+      SQUIRREL_ALLOWED_ORIGINS: "https://${SQUIRREL_DOMAIN:?Missing domain}"
+      SQUIRREL_TRUSTED_PROXY_IPS: "172.30.217.2"
+      SQUIRREL_BOOTSTRAP_TOKEN: ""
+  edge:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      SQUIRREL_DOMAIN: ${SQUIRREL_DOMAIN:?Missing domain}
+    networks:
+      edge:
+        ipv4_address: 172.30.217.2
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - edge-data:/data
+      - edge-config:/config
+networks:
+  edge:
+    ipam:
+      config:
+        - subnet: 172.30.217.0/28
+volumes:
+  edge-data:
+  edge-config:

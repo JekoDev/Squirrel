@@ -21,6 +21,36 @@ ssh -N -L 127.0.0.1:3001:127.0.0.1:3001 name@server
 - Die bestehende Compose-Konfiguration richtet die Tabellen ein, startet die Anwendung und den Hintergrunddienst und prüft die Erreichbarkeit der API. Der zweite Aufruf liest den Kontostatus aus der API, entfernt den Einrichtungscode und startet den API-Dienst neu.
 - Prüfe die Dienste mit `docker compose --project-name squirrel-wizard --env-file .env.squirrel-wizard -f compose.postgres.yaml ps -a`. Der einmalige Dienst `setup` soll mit Code 0 beendet sein. Zum Stoppen verwende denselben Befehl mit `stop` anstelle von `ps -a`. Zum Fortsetzen verwende `start`. Bewahre das Volume und die Schlüssel zusammengehörig auf.
 
+## Online-Zugang
+
+Dieser Weg ist für eine eigene Subdomain auf einem Linux-Server mit freien TCP-Ports 80 und 443 vorgesehen. Die Freigabe macht die Anmeldung öffentlich erreichbar. Verwende für die Entwicklungsvorschau einen eigenen Testserver mit Beispieldaten. Lege vor der Freigabe ein starkes Admin-Passwort an, aktiviere den Authenticator und sichere die Daten und die private Konfiguration. Prüfe, dass du weiter per SSH auf den Server kommst.
+
+1. Wähle eine eigene Adresse wie `lager.example.org`. Ersetze den Beispielnamen in allen Befehlen. Kontrolliere beim Hoster, dass der A-Eintrag auf diesen Server zeigt. Setze AAAA nur mit funktionierendem IPv6. Prüfe die Auflösung von außerhalb. Verwende direktes DNS ohne weiteren vorgeschalteten Proxy.
+2. Prüfe, dass die Ports frei sind und das Docker-Netz `172.30.217.0/28` keine vorhandenen Netze überlappt. Verwende ein aktuelles Docker Compose v2 mit [Unterstützung für `!reset`](https://docs.docker.com/reference/compose-file/merge/). Bei bereits belegten Ports folge der [Anleitung für einen vorhandenen Proxy](reverse-proxy.md). Stoppe keine fremden Dienste.
+3. Erlaube nach Freigabe TCP 80 und 443 beim Hoster und in der Server-Firewall. Lass API-Port 3001, Datenbank und Modellserver von außen geschlossen. Führe im eingerichteten Projektordner folgenden Befehl aus.
+
+```sh
+node scripts/setup-server.mjs --online lager.example.org
+```
+
+Der Assistent prüft die private Einrichtung, speichert den Namen in `.env.squirrel-online` und startet [Caddy](https://caddyserver.com/docs/automatic-https) mit einem eigenen Zertifikatsvolume. Die API hat im Online-Modus keinen veröffentlichten Host-Port. Der [Proxy](../deploy/Caddyfile) erreicht sie über das eigene Docker-Netz. Nur der konfigurierte Proxy wird als direkter Vermittler akzeptiert.
+
+4. Prüfe von einem anderen Anschluss aus den HTTP-Wechsel auf HTTPS, ein gültiges Zertifikat für die gewählte Domain und die Anmeldeseite. Kontrolliere mit den folgenden Befehlen, dass die API eingerichtet ist und anonyme Besucher keine Bestände lesen können. Erwarte `bootstrapRequired: false` und HTTP 401. Verwende keine Option zum Überspringen der Zertifikatsprüfung.
+
+```sh
+curl -I http://lager.example.org/
+curl -fsS https://lager.example.org/api/v1/auth/status
+curl -sS -o /dev/null -w '%{http_code}\n' https://lager.example.org/api/v1/inventory
+```
+
+5. Teste Anmeldung, Bestand und Abmeldung im Browser. Öffne anschließend die gleiche HTTPS-Adresse in den Apps. Prüfe nach einem geplanten Neustart, dass Daten und Anmeldung erhalten bleiben. Der Assistent kann mit derselben Domain erneut ausgeführt werden. Für Status und Stoppen verwende beide Konfigurationsdateien.
+
+```sh
+docker compose -p squirrel-wizard --env-file .env.squirrel-wizard --env-file .env.squirrel-online -f compose.postgres.yaml -f compose.online.yaml ps -a
+```
+
+Falls die Prüfung fehlschlägt, ersetze `ps -a` durch `stop edge`, um den öffentlichen Zugang zu stoppen. Behalte alle Volumes und die beiden Konfigurationsdateien. Prüfe DNS, Portbelegung, Zertifikatsausstellung und den Zustand der Dienste, bevor du den Online-Befehl wiederholst. Bei einem bestehenden Online-Projekt müssen auch bei Updates beide Compose-Dateien geladen werden.
+
 ## Was bleibt zu entscheiden?
 
-Lege Benutzer, Rollen und Lagerrechte passend zum Betrieb fest. Prüfe benötigte Module und entscheide, ob ein KI-Anbieter überhaupt verwendet werden soll. Plane vor dem Echtbetrieb HTTPS, vertrauenswürdige Hosts, Mehrfaktor-Richtlinien und eine getestete Wiederherstellung. Der Assistent veröffentlicht keine Website und nimmt keine DNS- oder Firewall-Änderungen vor. Für bestehende Datenbanken und eigene Konfigurationen gilt die [Betriebsanleitung](postgres-migrations.md).
+Lege Benutzer, Rollen und Lagerrechte passend zum Betrieb fest. Prüfe benötigte Module und entscheide, ob ein KI-Anbieter verwendet werden soll. Plane Mehrfaktor-Richtlinien und eine getestete Wiederherstellung. Der Online-Befehl startet den Webzugang. DNS und Firewall werden beim Hoster und auf dem Server separat eingerichtet. Für bestehende Datenbanken und eigene Konfigurationen gilt die [Betriebsanleitung](postgres-migrations.md).

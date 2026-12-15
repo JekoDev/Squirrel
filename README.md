@@ -35,6 +35,8 @@ Lies zuerst docs/agent-setup.md im Projekt und führe die Einrichtung selbst dur
 Frag mich in einfachen Worten immer nur eine Sache auf einmal. Empfiehl mir
 eine passende Option. Richte auf Wunsch Gemma 4 E2B lokal ein und stelle
 die Apps für meine Geräte bereit. Lass mich Passwörter selbst eingeben.
+Wenn ich online arbeiten möchte, richte meinen Server mit eigener Domain
+und HTTPS ein und prüfe den Zugriff von außen.
 Teste, was funktioniert, öffne Squirrel und zeig mir an einem Beispiel,
 wie ich damit arbeite und wie ich es morgen wieder starte.
 ```
@@ -49,6 +51,7 @@ Set up Squirrel for me from https://github.com/JekoDev/Squirrel
 Read docs/agent-setup.md first and perform the setup yourself.
 Ask one simple question at a time and recommend a suitable option.
 Offer local Gemma 4 E2B and prepare the apps I want for my devices.
+If I choose online access, set up my server, domain and HTTPS and test it.
 Let me enter passwords privately. Test the setup, open Squirrel and
 walk me through my first task and how to start again tomorrow.
 ```
@@ -139,7 +142,7 @@ Squirrel is free to use. If it saves you a few trips across the warehouse, you c
 3. Öffne auf dem Server [Squirrel einrichten](http://127.0.0.1:3001). Bei einem entfernten Server lässt du den Zugang zuerst über einen [SSH-Tunnel](docs/server-wizard.md) herstellen. Kopiere den angezeigten privaten Einrichtungscode ins Formular. Lass **Erweitert** geschlossen und wähle **Weiter**. Lege dein erstes Konto an.
 4. Führe `node scripts/setup-server.mjs` nach der Kontoerstellung erneut aus. Der Assistent überprüft die Einrichtung und entfernt den ersten Zugangscode. Melde dich anschließend an.
 
-Der Server bleibt zunächst privat. Öffentlicher Zugriff, Datensicherung, Berechtigungen und Richtlinien brauchen eigene Entscheidungen. [Hinweise für die Person, die deinen Server betreut](docs/server-wizard.md).
+Der Server bleibt zunächst privat. Wenn du ihn auch unterwegs erreichen möchtest, kann dein Agent anschließend den [Online-Zugang mit eigener Domain und HTTPS](docs/server-wizard.md#online-zugang) einrichten. Für den Testbetrieb genügen Beispieldaten.
 
 ## Start the local demo
 

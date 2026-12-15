@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'n
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { parseEnv } from 'node:util';
-import { setupServer } from '../scripts/setup-server.mjs';
+import { setupServer,setupOnline } from '../scripts/setup-server.mjs';
 
 function fixture(t) {
   const dir=mkdtempSync(join(tmpdir(),'squirrel-wizard-'));
@@ -35,6 +35,28 @@ test('wizard reuses independent keys, skips token removal until signup and recre
   assert.equal(setupServer(context),'ready');
   assert.equal(calls.filter(args=>args.includes('--force-recreate')).length,1);
   assert.ok(secrets.every(value=>!JSON.stringify([calls,messages]).includes(value)));
+});
+
+test('online setup requires a private bootstrap, isolated HTTPS overlay and stable hostname',t=>{
+  const {context,calls}=fixture(t);
+  const start=(domain='stock.example.org')=>setupOnline(domain,context);
+  for(const name of ['','*.example.org','https://test.example.org','127.0.0.1','a.b:3001','stock.test/path','bad\nname.org']){
+    assert.throws(()=>start(name),/DNS/);
+  }
+  assert.equal(calls.length,0);
+  setupServer(context);
+  assert.throws(()=>start(),/Admin-Konto/);
+  context.status.bootstrapRequired=false;
+  setupServer(context);
+  context.status.resetSetupRequired=true;
+  assert.throws(()=>start(),/Ersteinrichtung/);
+  delete context.status.resetSetupRequired;
+  assert.equal(start(),'https://stock.example.org');
+  assert.equal(start(),'https://stock.example.org');
+  assert.ok(calls.at(-1).includes('compose.online.yaml'));
+  assert.ok(calls.at(-1).includes('--wait'));
+  assert.throws(()=>start('other.example.org'),/Domain/);
+  assert.throws(()=>setupServer(context),/Online-Modus/);
 });
 
 test('wizard refuses an orphaned volume, a pre-existing setup, and reset recovery',t=>{

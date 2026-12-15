@@ -6,7 +6,7 @@ Arbeite in der Sprache der Person, die dich beauftragt hat. Übernimm Installati
 
 Stelle jeweils **eine** Frage und warte auf die Antwort. Überspringe bereits beantwortete Fragen. Prüfe Betriebssystem, vorhandene Programme, freien Speicher und erreichbare Geräte selbst. Erkläre bei „weiß ich nicht“ kurz deine Empfehlung.
 
-1. „Möchtest du Squirrel erst auf diesem Computer ausprobieren oder später mit mehreren Leuten auf einem eigenen Server nutzen?“ Fürs Kennenlernen empfehle den eigenen Computer.
+1. „Möchtest du Squirrel nur auf diesem Computer nutzen oder auch unterwegs und im Team über eine eigene Internetadresse?“ Fürs Kennenlernen empfehle den eigenen Computer.
 2. „Soll ich ein kleines Beispiellager mit vier Artikeln einrichten oder möchtest du leer starten?“ Empfehle die Beispiele für die erste Tour. Frage nur bei einer neuen Einrichtung.
 3. „Möchtest du Squirrel auch als App öffnen? Ich kann dir zeigen, was auf deinen Geräten möglich ist.“ Biete je nach Gerät Browser, Windows, Android und den separaten Android-Scanner an.
 4. „Möchtest du, dass eine KI auf deinem Rechner Artikelentwürfe vorbereitet? Dafür würde ich Gemma herunterladen. Du kannst auch ohne KI arbeiten.“ Nenne vor dem Download Platzbedarf und voraussichtliche Einschränkungen des Geräts. Warte auf die Entscheidung.
@@ -35,6 +35,12 @@ Ist Git nicht verfügbar, kannst du über **Code → Download ZIP** im [Reposito
 ### Auf einem privaten Server
 
 Folge der [Serveranleitung](server-wizard.md). Nutze einen frischen Server mit Docker Compose v2 und Node.js ab 24.13. Starte `node scripts/setup-server.mjs` im privaten interaktiven Terminal. Der Einrichtungscode gehört ausschließlich in den Einrichtungsdialog. Falls dein Terminal mitprotokolliert wird, überlasse diesen Aufruf der Person im privaten Fenster. Prüfe den lokalen Zugriff über den beschriebenen SSH-Tunnel. Nach der Kontoanlage den Assistenten erneut ausführen und die Anmeldung testen. Bewahre die private Konfiguration und die Datenbanksicherung getrennt auf. Eine öffentliche Freigabe, DNS-Änderungen und das Öffnen von Ports benötigen einen eigenen Auftrag.
+
+### Wenn die Person online arbeiten möchte
+
+Frage nacheinander „Hast du schon einen Server?“, „Welche Internetadresse soll Squirrel bekommen?“ und „Wer darf sich anmelden?“. Prüfe, welche Zugänge bereits verfügbar sind. Wenn ein Server fehlt, erläutere Kosten und hole vor einer Buchung die ausdrückliche Zustimmung ein. Nutze vorhandene, autorisierte Zugänge. Lass die Person Anmeldungen beim Hoster und DNS-Anbieter selbst bestätigen.
+
+Richte zuerst den privaten Server und das erste Konto wie unten beschrieben ein. Folge anschließend dem [Online-Ablauf](server-wizard.md#online-zugang). Übernimm die genehmigten DNS- und Firewall-Einstellungen, richte HTTPS ein und prüfe die Adresse von außen. Bei einem vorhandenen Webserver nutze die Anleitung für einen bestehenden Proxy. Bestehende Websites müssen erreichbar bleiben. Gib die geprüfte HTTPS-Adresse an die Apps weiter. Stelle bei einem Hindernis klar, ob nur der private Zugriff funktioniert.
 
 ## Erster Start
 
