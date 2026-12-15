@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'n
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { parseEnv } from 'node:util';
-import { setupServer,setupOnline,checkOnline,showCode } from '../scripts/setup-server.mjs';
+import { setupServer,setupOnline,checkOnline,showCode,updateOnline } from '../scripts/setup-server.mjs';
 
 test('SSH preparation never prints the private code or exposes unfinished setup',t=>{
   const {context,messages,path}=fixture(t);
@@ -111,10 +111,65 @@ test('online setup requires a private bootstrap, isolated HTTPS overlay and stab
   delete context.status.resetSetupRequired;
   assert.equal(start(),'https://stock.example.org');
   assert.equal(start(),'https://stock.example.org');
-  assert.ok(calls.at(-1).includes('compose.online.yaml'));
+  assert.ok(calls.at(-1).includes(join(context.dir,'compose.online.yaml')));
   assert.ok(calls.at(-1).includes('--wait'));
   assert.throws(()=>start('other.example.org'),/Domain/);
   assert.throws(()=>setupServer(context),/Online-Modus/);
+});
+
+test('online update verifies the backup before building and never falls back across a migration',async t=>{
+  const {context,path}=fixture(t);
+  context.status.bootstrapRequired=false;
+  setupServer(context);
+  const domain='stock.example.org',destination=join(context.dir,'private.sqbak');
+  const trace=[];
+  let failure='',services='worker\nedge\napi\ndatabase';
+  const options={dir:context.dir,checkKey:keys=>{
+    assert.ok(keys.includes(parseEnv(readFileSync(path,'utf8')).SQUIRREL_TOTP_KEY));
+    if(failure==='key')throw Error('key');
+  },run:(args,quiet)=>{
+    assert.ok(quiet && args.includes(join(context.dir,'compose.online.yaml')));
+    const command=args.slice(args.indexOf(join(context.dir,'compose.online.yaml'))+1);
+    trace.push(command.join(' '));
+    if(command[0]===failure)throw Error('failed');
+    return command.includes('ps')?services:'';
+  },backup:async(args,file)=>{
+    assert.throws(()=>setupOnline(domain,context),/Wartung/);
+    await assert.rejects(updateOnline(domain,destination,options),/Wartung/);
+    assert.equal(file,destination);
+    assert.ok(args.includes(join(context.dir,'.env.squirrel-wizard')));
+    trace.push('backup');
+    if(failure==='backup')throw Error('failed');
+  }};
+  const update=()=>updateOnline(domain,destination,options);
+  await assert.rejects(update(),{code:'ENOENT'});
+  setupOnline(domain,context);
+  await assert.rejects(updateOnline('other.example.org',destination,options),/Domain/);
+  await assert.rejects(updateOnline(domain,'relative.sqbak',options),/Sicherungspfad/);
+  failure='key';
+  await assert.rejects(update(),/key/);
+  assert.deepEqual(trace,[]);
+  failure='';
+  assert.equal(await update(),'https://'+domain);
+  assert.deepEqual(trace.slice(2),['stop worker api','backup','build setup','up -d --no-build --wait --wait-timeout 180']);
+  services+='\nollama';
+  await update();
+  assert.equal(trace.at(-1),'--profile gemma up -d --no-deps --force-recreate ollama');
+  for(failure of ['backup','build']){
+    trace.length=0;
+    await assert.rejects(update(),/Bisherige/);
+    assert.equal(trace.at(-1),'start worker api');
+    assert.ok(!trace.some(c=>c.startsWith('up ')));
+    if(failure==='backup')assert.ok(!trace.includes('build setup'));
+  }
+  failure='up';
+  trace.length=0;
+  await assert.rejects(update(),/Migration/);
+  assert.ok(!trace.includes('start worker api'));
+  services='database';
+  trace.length=0;
+  await assert.rejects(update(),/vier Dienste/);
+  assert.ok(!trace.includes('stop worker api'));
 });
 
 test('a concurrent online setup cannot overwrite another domain or launch the proxy',t=>{

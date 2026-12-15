@@ -24,6 +24,14 @@ function readKey() {
   return Buffer.from(hex.trim(), 'hex');
 }
 
+export function checkBackupKey(otherKeys){
+  const key=readKey();
+  try{
+    if(otherKeys.some(value=>key.equals(Buffer.from(value,'hex'))))
+      throw new Error('Use a dedicated backup key.');
+  }finally{key.fill(0);}
+}
+
 function readExactly(fd, size, offset) {
   const bytes = Buffer.alloc(size);
   for (let done = 0; done < size;) {

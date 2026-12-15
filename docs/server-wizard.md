@@ -76,6 +76,29 @@ docker compose -p squirrel-wizard --env-file .env.squirrel-wizard --env-file .en
 
 Falls die Prüfung fehlschlägt, ersetze `ps -a` durch `stop edge`, um den öffentlichen Zugang zu stoppen. Behalte alle Volumes und die beiden Konfigurationsdateien. Prüfe DNS, Portbelegung, Zertifikatsausstellung und den Zustand der Dienste, bevor du den Online-Befehl wiederholst. Bei einem bestehenden Online-Projekt müssen auch bei Updates beide Compose-Dateien geladen werden.
 
+## Online-Installation aktualisieren
+
+Der Befehl `--online` startet das vorhandene Image. Verwende für einen Versionswechsel `--update-online`. Plane ein Wartungsfenster für Sicherung, Build und Migration ein. Prüfe vorher die [Wiederherstellung](encrypted-backups.md), den freien Speicher und die private Sicherung beider Konfigurationsdateien. Bewahre die bisherige Git-Revision auf. Stelle die geprüfte neue Version im gleichen Projektordner bereit. Datenbank, API, Hintergrunddienst und Proxy müssen vor dem Start laufen.
+
+Verwende einen eigenen Sicherungsschlüssel außerhalb des Projekts. Das folgende Beispiel setzt ein privates Verzeichnis für Schlüssel und ein getrenntes Sicherungsziel voraus. Passe die Pfade an. Erzeuge den Schlüssel nur beim ersten Mal und hinterlege eine geschützte Kopie separat.
+
+```sh
+export SQUIRREL_BACKUP_KEY_FILE="$HOME/squirrel-keys/backup.key"
+node scripts/backup-archive.mjs keygen
+```
+
+Setze bei jeder weiteren Wartung dieselbe Umgebungsvariable. Verwende für jeden Lauf einen neuen absoluten Dateinamen.
+
+```sh
+node scripts/setup-server.mjs --update-online lager.example.org "/backups/squirrel-$(date -u +%Y%m%dT%H%M%SZ).sqbak"
+```
+
+Der Assistent stoppt die schreibenden Dienste, verschlüsselt den PostgreSQL-Export und vergleicht den entschlüsselten Inhalt mit dem Export. Die Sicherung enthält alle Arbeitsbereiche. Bis zu 32 GiB Exportgröße werden unterstützt. Bei einem Fehler vor der Migration versucht der Assistent, die bisherigen Container wieder zu starten. Prüfe deren Zustand. Nach Beginn der Migration darfst du bei einem Fehler erst nach Prüfung des Schemas und der Sicherung zurückwechseln. Bewahre alle Volumes auf.
+
+Während der Wartung sperrt der Assistent weitere Online-Aufrufe im Projektordner. Bleibt nach einem Prozessabbruch das leere Verzeichnis `.env.squirrel-maintenance` zurück, prüfe zuerst laufende Prozesse, Dienstzustand und Migrationsstand. Entferne die leere Sperre erst, wenn keine Wartung mehr läuft.
+
+Prüfe anschließend von außen mit `--check-online` wie oben beschrieben. Teste Anmeldung, vorhandene Artikel, Hintergrunddienst und gegebenenfalls Gemma. Kontrolliere die Wiederherstellbarkeit der Sicherung in einer getrennten Umgebung. Der Lesetest allein belegt keine erfolgreiche Datenbankwiederherstellung.
+
 ## KI auf dem Server auswählen
 
 Squirrel läuft ohne KI. Wenn die Person ausdrücklich Gemma möchte, prüfe Speicherplatz, RAM und die [Modellinformationen](brain.md) vor dem Download. Das optionale Compose-Profil `gemma` startet Ollama im Netzwerkbereich der API, gebunden an deren Loopback-Adresse. Es veröffentlicht keinen eigenen Port. Die folgenden Beispiele sind für den Online-Modus. Bei privater Installation entfallen `--env-file .env.squirrel-online` und `-f compose.online.yaml`.

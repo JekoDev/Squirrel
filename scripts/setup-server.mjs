@@ -1,8 +1,10 @@
 import { randomBytes } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { existsSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, renameSync, rmdirSync, writeFileSync } from 'node:fs';
 import {readPrivateFile} from './read-private-file.mjs';
-import { resolve } from 'node:path';
+import { isAbsolute, resolve } from 'node:path';
+import { customDump } from './postgres-backup.mjs';
+import { checkBackupKey,sealStream } from './backup-archive.mjs';
 import { pathToFileURL } from 'node:url';
 import { parseEnv } from 'node:util';
 
@@ -13,9 +15,14 @@ const secret=()=>randomBytes(32).toString('hex');
 const marker='# Squirrel wizard v1\n';
 const schema=['SQUIRREL_PG_OWNER_PASSWORD','SQUIRREL_PG_RUNTIME_PASSWORD','SQUIRREL_TOTP_KEY'];
 
-function docker(args,quiet=false) {
+function dockerEnv() {
   const env={...process.env};
   for(const name of Object.keys(env)) if(/^(COMPOSE_|SQUIRREL_)/i.test(name)) delete env[name];
+  return env;
+}
+
+function docker(args,quiet=false) {
+  const env=dockerEnv();
   const result=spawnSync('docker',args,{cwd:root,env,encoding:'utf8',
     stdio:quiet?(args.includes('build')||args.includes('up')?'ignore':['ignore','pipe','ignore']):'inherit'});
   if(result.status!==0) throw new Error('Docker konnte den Schritt nicht ausführen. Docker und Compose prüfen. Bestehende Daten und Schlüssel aufbewahren.');
@@ -137,18 +144,19 @@ export async function checkOnline(domain,request=fetch) {
   return origin;
 }
 
-export function setupOnline(domain,{dir=root,run=docker}={}) {
+function onlineStack(domain,{dir=root,run=docker},existingOnly=false) {
   validateDomain(domain);
   const text=readPrivateFile(resolve(dir,file),16384,'Private Serverkonfiguration erforderlich.');
   const config=parseEnv(text);
   if(!text.startsWith(marker)||config.SQUIRREL_TENANT_ID!=='main'||config.SQUIRREL_BOOTSTRAP_TOKEN!==undefined||
       !schema.every(key=>/^[a-f0-9]{64}$/.test(config[key]??'')))
     throw new Error('Erst das Admin-Konto privat einrichten und den Einrichtungscode entfernen.');
-  const base=['compose','--project-name',project,'--env-file',file];
+  const base=['compose','--project-name',project,'--env-file',resolve(dir,file)];
   const overlay='.env.squirrel-online';
   const target=resolve(dir,overlay);
   const expected='SQUIRREL_DOMAIN='+domain+'\n';
-  const saved=loadOrCreate(target,512,'Ungültige Online-Konfiguration.',()=>{
+  const message='Ungültige Online-Konfiguration.';
+  const saved=existingOnly?readPrivateFile(target,512,message):loadOrCreate(target,512,message,()=>{
     const status=JSON.parse(run([...base,'-f','compose.postgres.yaml','exec','-T','api','node','-e',
       "fetch('http://127.0.0.1:3001/api/v1/auth/status').then(r=>r.json()).then(s=>console.log(JSON.stringify(s)))"],true));
     if(status.tenantId!=='main'||status.bootstrapRequired!==false||status.resetSetupRequired)
@@ -156,9 +164,76 @@ export function setupOnline(domain,{dir=root,run=docker}={}) {
     return expected;
   });
   if(saved!==expected) throw new Error('Die gespeicherte Domain weicht ab. Prüfe die vorhandene Installation.');
-  const args=[...base,'--env-file',overlay,'-f','compose.postgres.yaml','-f','compose.online.yaml'];
+  const args=[...base,'--env-file',target,'-f',resolve(dir,'compose.postgres.yaml'),'-f',resolve(dir,'compose.online.yaml')];
+  return {args,config};
+}
+
+function lockOnline(dir){
+  const lock=resolve(dir,'.env.squirrel-maintenance');
+  try{mkdirSync(lock,{mode:0o700});}
+  catch(error){
+    if(error.code==='EEXIST')throw new Error('Online-Wartung läuft oder wurde unterbrochen. Prüfe .env.squirrel-maintenance.');
+    throw error;
+  }
+  return ()=>rmdirSync(lock);
+}
+
+export function setupOnline(domain,{dir=root,run=docker}={}) {
+  const release=lockOnline(dir);
+  try{
+    return startOnline(domain,{dir,run});
+  }finally{release();}
+}
+
+function startOnline(domain,{dir,run}){
+  const {args}=onlineStack(domain,{dir,run});
   run([...args,'config','--quiet']);
   run([...args,'up','-d','--no-build','--wait','--wait-timeout','180']);
+  return 'https://'+domain;
+}
+
+async function backupOnline(args,destination,config){
+  const dump=[...args,'exec','-T','--user','postgres','database','pg_dump','--no-password',
+    '--format=custom','-U','squirrel_owner','squirrel'];
+  await sealStream(destination,()=>customDump('docker',dump,dockerEnv()),
+    {distinctFrom:Buffer.from(config.SQUIRREL_TOTP_KEY,'hex')});
+}
+
+export async function updateOnline(domain,destination,options={}){
+  const release=lockOnline(options.dir??root);
+  try{
+    return await performUpdate(domain,destination,options);
+  }finally{release();}
+}
+
+async function performUpdate(domain,destination,{dir=root,run=docker,backup=backupOnline,checkKey=checkBackupKey}){
+  const {args,config}=onlineStack(domain,{dir,run},true);
+  if(!isAbsolute(destination)||!destination.endsWith('.sqbak')||existsSync(destination))
+    throw new Error('Neuen absoluten Sicherungspfad mit Endung .sqbak angeben.');
+  checkKey(schema.map(name=>config[name]));
+  const compose=(...command)=>run([...args,...command],true);
+  compose('config','--quiet');
+  const running=new Set(compose('--profile','gemma','ps','--services','--status','running').split(/\s+/));
+  if(!['api','database','worker','edge'].every(name=>running.has(name)))
+    throw new Error('Online-Dienste vor dem Update prüfen. Alle vier Dienste müssen laufen.');
+  const model=running.has('ollama');
+  const writers=['worker','api'];
+  // Keep the original containers until both the archive and the build succeed.
+  compose('stop',...writers);
+  try{
+    await backup(args,destination,config);
+    compose('build','setup');
+  }catch{
+    compose('start',...writers);
+    throw new Error('Sicherung oder Build fehlgeschlagen. Bisherige Container wieder gestartet. Dienstzustand prüfen.');
+  }
+  try{
+    if(model)compose('--profile','gemma','stop','ollama');
+    compose('up','-d','--no-build','--wait','--wait-timeout','180');
+    if(model)compose('--profile','gemma','up','-d','--no-deps','--force-recreate','ollama');
+  }catch{
+    throw new Error('Update nach der Sicherung unterbrochen. Migration und Dienste prüfen. Keine alte Version gegen ein geändertes Schema starten.');
+  }
   return 'https://'+domain;
 }
 
@@ -171,11 +246,14 @@ if(process.argv[1] && import.meta.url===pathToFileURL(resolve(process.argv[1])).
     } else if(process.argv[2]==='--check-online' && process.argv.length===4) {
       const url=await checkOnline(process.argv[3]);
       console.log(url+' ist von hier erreichbar. HTTPS, Weboberfläche, PostgreSQL, Ersteinrichtung und anonyme Bestandssperre geprüft. Teste jetzt An- und Abmeldung.');
+    } else if(process.argv[2]==='--update-online' && process.argv.length===5) {
+      const url=await updateOnline(process.argv[3],process.argv[4]);
+      console.log('Sicherung geprüft und Dienste aktualisiert. Prüfe '+url+' von außen mit --check-online '+process.argv[3]);
     } else if(process.argv[2]==='--online' && process.argv.length===4) {
       const url=setupOnline(process.argv[3]);
       console.log('Dienste gestartet unter '+url+'. Prüfe von einem anderen Anschluss aus mit node scripts/setup-server.mjs --check-online '+process.argv[3]);
     } else {
-      if(process.argv.length!==2) throw new Error('Verwendung: node scripts/setup-server.mjs [--prepare | --show-code | --online domain | --check-online domain]');
+      if(process.argv.length!==2) throw new Error('Verwendung: node scripts/setup-server.mjs [--prepare | --show-code | --online domain | --update-online domain /path/file.sqbak | --check-online domain]');
       if(!process.stdout.isTTY) throw new Error('Starte den Assistenten in einem privaten Terminal ohne Ausgabeumleitung.');
       setupServer();
     }

@@ -36,6 +36,10 @@ Ist Git nicht verfügbar, kannst du über **Code → Download ZIP** im [Reposito
 
 Folge der [Serveranleitung](server-wizard.md). Nutze einen frischen Server mit Docker Compose v2 und Node.js ab 24.13. Starte `node scripts/setup-server.mjs` im privaten interaktiven Terminal. Der Einrichtungscode gehört ausschließlich in den Einrichtungsdialog. Falls dein Terminal mitprotokolliert wird, überlasse diesen Aufruf der Person im privaten Fenster. Prüfe den lokalen Zugriff über den beschriebenen SSH-Tunnel. Nach der Kontoanlage den Assistenten erneut ausführen und die Anmeldung testen. Bewahre die private Konfiguration und die Datenbanksicherung getrennt auf. Eine öffentliche Freigabe, DNS-Änderungen und das Öffnen von Ports benötigen einen eigenen Auftrag.
 
+### Bei einem bestehenden Online-Server
+
+Prüfe zunächst die installierte Version, Domain und das vorhandene Sicherungskonzept. Für einen beauftragten Versionswechsel verwende das [Online-Update mit verschlüsselter Sicherung](server-wizard.md#online-installation-aktualisieren) im vereinbarten Wartungsfenster. Lege keine zweite Installation an. Halte den alten und den neuen Git-Stand sowie die Ergebnisse der externen Prüfung fest. Speichere Schlüssel und Sicherungen außerhalb des Projekts.
+
 ### Wenn die Person online arbeiten möchte
 
 Plane bei einem leeren Arbeitsbereich das erste Lager vor dem ersten Artikel ein. Frage nach dem Lagernamen, schlage ein Kürzel und die passende Zeitzone vor. Prüfe nach der privaten Anmeldung zuerst die vorhandenen Lager. Lege das vereinbarte Lager als Admin an, falls es fehlt. Ohne Lager verweigert PostgreSQL das Anlegen von Artikeln. Lege in einem echten Arbeitsbereich keine Testartikel an.
