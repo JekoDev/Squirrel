@@ -734,15 +734,24 @@ async function verify() {
   form.requestSubmit();
   stage='receipt stored locally';
   await until(async()=> (await queued('receipt-outbox')).length===1);
+  // IndexedDB commits before the UI finishes reloading the queue. Do not
+  // reconnect until the offline form has actually handed off the receipt.
+  const receiptReady=()=>document.querySelector('.offline-queue-row strong')?.textContent.includes('MOSS-001')
+    && document.querySelector('.page-heading button:enabled');
+  stage='receipt visible and ready to sync';
+  await until(()=>!form.isConnected && receiptReady());
   check((await queued('receipt-outbox'))[0].ciphertext instanceof ArrayBuffer);
   check((await balance('RCV-01')).onHand==='0');
-  stage='receipt committed before disconnect';
+  stage='first receipt request reached the server';
   connect();
-  await until(()=>attempts.length===1 && document.querySelector('.offline-deadline'));
+  await until(()=>attempts.length>0);
+  stage='first receipt committed before disconnect';
   check(attempts[0].status===201 && attempts[0].key);
+  stage='offline queue ready after lost receipt reply';
+  await until(()=>document.querySelector('.offline-deadline') && receiptReady());
+  check(attempts.length===1);
   check((await queued('receipt-outbox')).length===1);
   stage='replay after lost reply';
-  await pause(200);
   connect();
   await until(async()=>attempts.length>=2 && (await queued('receipt-outbox')).length===0);
   check(attempts.length===2 && attempts[1].key===attempts[0].key && attempts[1].replay==='true');
