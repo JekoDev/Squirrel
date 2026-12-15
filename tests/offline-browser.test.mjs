@@ -155,9 +155,12 @@ test('Chrome verifies first-run sample choices, CSV onboarding, authenticator se
       });
       let actionUsed=false;
       let signalsRemaining=2; // One optional transition and one terminal result per isolated profile.
+      let requestsRemaining=4096;
       app.addHook('onRequest',async (request,reply)=>{
+        // Include failed signal authentication in the per-profile request budget.
+        if(requestsRemaining===0)return reply.code(429).send();
+        requestsRemaining--;
         if(!request.url.startsWith('/signal.txt?')){
-          if(trace.length>=4096)return reply.code(429).send();
           trace.push(request.url.split('?')[0]);
           return;
         }

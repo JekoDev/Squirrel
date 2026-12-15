@@ -4,6 +4,14 @@ This checklist tracks the production release review. Publishing a development pr
 
 ### Source preview review · 2026-12-15
 
+The [manual archive scan for 618223d](https://github.com/JekoDev/Squirrel/actions/runs/49500503864/job/152389452560) verified all 480 dependency archives. ClamAV 1.5.5 with signature database 28212 scanned 480 files and reported zero infections. OSV returned zero matches. Repeat this manual workflow for the final candidate.
+
+The open CodeQL inventory at `618223d` comprised seven high and seven medium alerts. The following changes require a fresh scan. No findings were suppressed.
+
+- **48, QR binding.** The HTTP exception now requires both a loopback host and a loopback peer. Other pairings require TLS or the configured trusted proxy with a verified HTTPS origin. Forwarded protocol headers alone do not enable pairing. The browser still holds the short-lived HttpOnly binding. A separate per-challenge polling limit runs before the database lookup.
+- **51, Android update test.** Only five predefined request labels, response status and a cookie-presence flag are logged. The path, query and cookie contents are omitted.
+- **26, 27, 42, 43, 47, 49, test fixtures.** Check the PostgreSQL handoff against the test workspace, generation and persisted digest before sending it. The mail test uses a fixed loopback port and account and bounds its input. The offline test counts unauthorized signals against the request limit. The QR test uses a dedicated TLS context and limits destination paths. It checks refusal of a mismatched hostname.
+
 The [Windows job for 965b627](https://github.com/JekoDev/Squirrel/actions/runs/49444539721/job/152202158805) installed and upgraded a package with a disposable identity and signing key, verified the installed executable and removed the package. It also checked WebView2 session handling. The Windows x64 dependency check for `0d36e7a` compared 101 local crate archives against Cargo.lock and 4,200 extracted files against their archives. Other platforms and the final candidate still need separate coverage. The [desktop packaging notes](apps/desktop/README.md#build-and-verify-from-source) identify the sources of the WebView2 notices. A matching digest does not establish that the dependency is safe or its licensing is suitable for distribution.
 
 The [buildless Java scan for 0d36e7a](https://github.com/JekoDev/Squirrel/actions/runs/49445423271/job/152205215193) reported all three Java sources scanned but failed to retrieve inferred Android dependencies. Two alerts disappeared without Android source changes. Keep both in the review until the scan with the actual Android SDK and the device checks are evaluated. The Java workflow now compiles the shared app and scanner code using the Android build script. Review extraction diagnostics and source coverage on the final candidate.

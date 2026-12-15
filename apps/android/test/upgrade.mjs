@@ -14,10 +14,17 @@ const logout=await app.inject({method:'POST',url:'/api/v1/auth/logout',headers:{
 }});
 if(logout.statusCode<200||logout.statusCode>=300)throw Error('setup logout failed '+logout.statusCode);
 const base=await app.listen({host:'127.0.0.1',port:0});
+// Record only events consumed by upgrade.py. Never echo URLs or header values.
+const events=new Set(['GET /api/v1/auth/me','GET /api/v1/auth/status','POST /api/v1/auth/login',
+ 'POST /api/v1/auth/logout','POST /api/v1/counts']);
 const proxy=createServer({key:readFileSync(process.argv[2]),cert:readFileSync(process.argv[3])},(req,res)=>{
+ if(!req.url?.startsWith('/')||req.url.startsWith('//'))return res.writeHead(400).end();
  const dest=request(base,{path:req.url,method:req.method,headers:{...req.headers,connection:'close'}},reply=>{
-   const presented=req.url==='/api/v1/auth/me' && /(?:^|;\s*)squirrel_session=[^;]+/.test(req.headers.cookie??'');
-   console.log(req.method,req.url.split('?')[0],reply.statusCode,presented?'with-session':'');
+   const event=[...events].find(label=>label===req.method+' '+req.url.split('?')[0]);
+   if(event){
+     const presented=event==='GET /api/v1/auth/me' && /(?:^|;\s*)squirrel_session=[^;]+/.test(req.headers.cookie??'');
+     console.log(event,reply.statusCode,presented?'with-session':'');
+   }
    res.writeHead(reply.statusCode,reply.headers);reply.pipe(res);
  });
  dest.on('error',()=>{res.writeHead(502);res.end()});

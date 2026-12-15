@@ -114,7 +114,8 @@ test('local HTTPS reverse proxy overwrites client headers and preserves Secure c
   const config=join(dir,'openssl.cnf');
   await writeFile(config,'[req]\ndistinguished_name=dn\n[dn]\n');
   execFileSync('openssl',['req','-config',config,'-x509','-newkey','rsa:2048','-nodes','-days','1',
-    '-subj','/CN='+host,'-addext','subjectAltName=DNS:'+host,'-keyout',keyFile,'-out',certFile],
+    '-subj','/CN='+host,'-addext','subjectAltName=DNS:'+host,'-addext','basicConstraints=critical,CA:TRUE',
+    '-keyout',keyFile,'-out',certFile],
     {windowsHide:true,stdio:'pipe',timeout:15000});
   const cert=await readFile(certFile);
   const app=buildServer({...settings,trustedProxyIps:['127.0.0.1']});
@@ -134,6 +135,9 @@ test('local HTTPS reverse proxy overwrites client headers and preserves Secure c
   await once(edge,'listening');
   cleanup.push(()=>new Promise(resolve=>edge.close(resolve)));
   const send=loopbackHttps(host,edge.address().port,cert);
+  await assert.rejects(send('/api/v1/products',{}),assert.AssertionError);
+  const wrongHost=loopbackHttps('unrelated.invalid',edge.address().port,cert);
+  await assert.rejects(wrongHost(login,credentials),{code:'ERR_TLS_CERT_ALTNAME_INVALID'});
   const signed=await send(login,credentials,{'x-forwarded-proto':'http'});
   assert.equal(signed.status,200);
   const session=signed.headers['set-cookie'][0];

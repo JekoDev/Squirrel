@@ -86,7 +86,7 @@ try{
   try{
     docker([...args,...up]);
     docker([...args,'exec','-T','api','node','/tmp/workflow-relay.mjs'],{
-      input:JSON.stringify({credentials,key:readFileSync(keyPath,'utf8'),cert:readFileSync(certPath,'utf8'),token}),
+      input:JSON.stringify({password:credentials.password,key:readFileSync(keyPath,'utf8'),cert:readFileSync(certPath,'utf8'),token}),
       stdio:['pipe','inherit','inherit'],timeout:60000,
     });
   }finally{

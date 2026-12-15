@@ -8,6 +8,29 @@ import { test } from 'node:test';
 import { buildServer } from '../apps/api/src/server.ts';
 import { QrLogins } from '../apps/api/src/qr-login.ts';
 
+test('QR requires a real local connection or HTTPS and ignores untrusted forwarding headers',async t=>{
+  const app=buildServer({dbPath:':memory:',logger:false,containerMode:false,mfaPolicy:'optional',bootstrapToken:'',
+    allowedHostnames:['localhost','warehouse.test'],trustedProxyIps:[],allowedOrigins:[]});
+  t.after(()=>app.close());
+  const local={remoteAddress:'127.0.0.1',headers:{host:'localhost'}};
+  const setup=await app.inject({...local,method:'POST',url:'/api/v1/auth/bootstrap',
+    payload:{username:'admin',displayName:'Admin',password:randomUUID()}});
+  assert.equal(setup.statusCode,201);
+  const start={method:'POST',url:'/api/v1/auth/qr/start',payload:{tenantId:'demo-leafypaw'}};
+  assert.equal((await app.inject({...local,...start})).statusCode,200);
+  for(const [remoteAddress,host] of [['192.0.2.2','localhost'],['127.0.0.1','warehouse.test'],['192.0.2.2','warehouse.test']]){
+    const connection={remoteAddress,headers:{host,'x-forwarded-proto':'https'}};
+    const status=await app.inject({...connection,url:'/api/v1/auth/status'});
+    assert.equal(status.json().qrLoginEnabled,false);
+    for(const action of ['start','desktop','inspect','approve']){
+      const denied=await app.inject({...connection,...start,url:'/api/v1/auth/qr/'+action});
+      assert.equal(denied.statusCode,403);
+      assert.equal(denied.json().error.code,'QR_HTTPS_REQUIRED');
+      assert.equal(denied.headers['set-cookie'],undefined);
+    }
+  }
+});
+
 test('only admins can change persistent QR policy, and re-enabling never revives older approvals',async t=>{
   const dir=await mkdtemp(join(tmpdir(),'squirrel-qr-'));
   const dbPath=join(dir,'test.sqlite');
@@ -59,6 +82,32 @@ test('only admins can change persistent QR policy, and re-enabling never revives
   try{
     assert.equal(db.prepare("SELECT count(*) n FROM audit_log WHERE action='auth.qr_login_setting'").get().n,3);
   }finally{db.close();}
+});
+
+test('QR polling limits apply only to the bound challenge and allow finish or cancellation',()=>{
+  let now=0;
+  const qr=new QrLogins(()=>now);
+  const {id,secret,code}=qr.start('a','ip',null);
+  const other=qr.start('a','ip',null);
+  const poll=()=>qr.desktop(id,secret,'poll');
+  for(let i=0;i<6;i++)assert.throws(()=>qr.desktop(id,other.secret,'poll'),{code:'QR_UNAVAILABLE'});
+  for(let i=0;i<5;i++)poll();
+  assert.throws(poll,{code:'QR_LIMIT'});
+  now=999;
+  assert.throws(poll,{code:'QR_LIMIT'});
+  now=1000;
+  poll();
+  assert.throws(poll,{code:'QR_LIMIT'});
+  for(let i=0;i<5;i++)qr.desktop(other.id,other.secret,'poll');
+  qr.desktop(other.id,other.secret,'cancel');
+  qr.approve(id,'a',code,{userId:'a',sessionId:'s',username:'u'});
+  assert.equal(qr.desktop(id,secret,'finish').approval.userId,'a');
+  assert.throws(poll,{code:'QR_UNAVAILABLE'});
+  const regular=qr.start('a','ip',null);
+  for(let i=0;i<89;i++){
+    now+=1000;
+    qr.desktop(regular.id,regular.secret,'poll');
+  }
 });
 
 test('QR grants expire at 90 seconds, stay tenant-bound and throttle starts', () => {

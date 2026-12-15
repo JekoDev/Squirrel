@@ -1,11 +1,17 @@
 import assert from 'node:assert/strict';
 import {request} from 'node:https';
+import {createSecureContext} from 'node:tls';
+import {X509Certificate} from 'node:crypto';
 
 export function loopbackHttps(host,port,ca){
+  const certificate=new X509Certificate(ca);
+  assert.ok(certificate.ca,'Expected the temporary test CA');
+  const secureContext=createSecureContext({ca:certificate.toString()});
   return (path,body,headers={})=>new Promise((resolve,reject)=>{
-    const client=request({host:'127.0.0.1',port,servername:host,ca,path,
+    assert.match(path,/^\/api\/v1\/auth\/(?:login|logout|qr\/(?:start|desktop|approve))$/);
+    const client=request({host:'127.0.0.1',port,servername:host,secureContext,path,
       method:'POST',agent:false,signal:AbortSignal.timeout(10000),
-      headers:{host,origin:'https://'+host,'content-type':'application/json',...headers}},
+      headers:{...headers,host,origin:'https://'+host,'content-type':'application/json'}},
       async res=>{
         try {
           let text='';

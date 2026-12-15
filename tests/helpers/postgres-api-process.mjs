@@ -7,6 +7,7 @@ import { readFile,mkdtemp,rm } from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {issuePostgresSetup} from '../../scripts/reset-setup.mjs';
+import {resetSetupDigest} from '../../packages/db/src/reset-setup.ts';
 import {withPostgresTenantTransaction} from '../../packages/db/src/postgres-tenant-transaction.ts';
 import { promisify } from 'node:util';
 import { verifyStockContention } from './postgres-stock-contention.mjs';
@@ -85,7 +86,14 @@ export async function verifyApiProcess(owner, adminUrl, runtimeUrl) {
       const issue=async rotate=>{
         const receipt=await withPostgresTenantTransaction(owner,workspace,client=>issuePostgresSetup(client,
           {tenantId:workspace,generation:2,dir:resetDir},rotate));
-        return JSON.parse(await readFile(receipt.file,'utf8')).code;
+        const record=JSON.parse(await readFile(receipt.file,'utf8'));
+        const {code}=record;
+        if(record.tenantId!==workspace||record.generation!==2||typeof code!=='string'||!/^[0-9a-f]{64}$/.test(code))
+          throw Error('Invalid setup handoff');
+        const proof=await owner.query(`SELECT 1 FROM public.pending_reset_setup
+          WHERE tenant_id=$1 AND generation=2 AND code_hash=$2`,[workspace,resetSetupDigest(workspace,2,code)]);
+        assert.equal(proof.rowCount,1,'Only submit the setup code issued for this test workspace');
+        return code;
       };
       const first=await issue(false);
       await request('auth/bootstrap',old,403);

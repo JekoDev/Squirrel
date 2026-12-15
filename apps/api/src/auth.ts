@@ -424,6 +424,9 @@ export function registerAuth(
   const bootstrapTokenRequired = options.bootstrapTokenRequired === true || bootstrapTokenConfigured;
 
   const peers = options.proxyPeers ?? new Set<string>();
+  // Only use after resolveClientAddress has verified the proxy peer and public origin.
+  const qrTransportAllowed=(request:FastifyRequest)=>request.protocol==='https'
+    || (peers.size>0 && options.secureCookies===true) || isLoopbackRequestHost(request);
   app.decorateRequest('squirrelClientAddress', '');
   app.decorateRequest('squirrelPrincipal', null);
   app.decorateRequest('squirrelCsrfToken', null);
@@ -441,6 +444,8 @@ export function registerAuth(
     }
     const route = request.routeOptions.url ?? request.url.split('?')[0] ?? '';
     const routeKey = request.method.toUpperCase() + ' ' + route;
+    if(route.startsWith('/api/v1/auth/qr/') && !qrTransportAllowed(request))
+      throw new DomainError('QR_HTTPS_REQUIRED','Use HTTPS for QR sign-in outside localhost.',403);
     if (publicRoutes.has(routeKey)) return;
 
     const token = readCookie(request.headers.cookie, SESSION_COOKIE);
@@ -513,7 +518,8 @@ export function registerAuth(
     return {
       tenantId: selectedTenantId,
       bootstrapRequired,
-      ...(!bootstrapRequired && !await repository.transaction(selectedTenantId,async tx=>(await tx.qrPolicy()).enabled)
+      ...(!bootstrapRequired && (!qrTransportAllowed(request)
+        || !await repository.transaction(selectedTenantId,async tx=>(await tx.qrPolicy()).enabled))
         ? {qrLoginEnabled:false} : {}),
       ...(sampleDataDefault === null ? {} : { sampleDataDefault }),
       bootstrapTokenRequired:bootstrapTokenRequired || resetSetupRequired,
@@ -721,6 +727,7 @@ export function registerAuth(
     return {status:'approved'};
   });
   app.post<{Body:{id:string;action:'poll'|'cancel'|'finish'}}>('/api/v1/auth/qr/desktop', {
+    bodyLimit:4096,
     schema:{body:{type:'object',additionalProperties:false,required:['id','action'],
       properties:{id:qrId,action:{type:'string',enum:['poll','cancel','finish']}}}},
   }, async (request,reply) => {

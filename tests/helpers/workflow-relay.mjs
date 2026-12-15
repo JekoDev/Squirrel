@@ -1,12 +1,25 @@
 // Executed inside the disposable API container. No listener on a public interface.
 import assert from 'node:assert/strict';
 import {createServer} from 'node:https';
-import {readFileSync} from 'node:fs';
 import {once} from 'node:events';
 import {setTimeout as delay} from 'node:timers/promises';
 
-const {credentials,key,cert,token,port=3001}=JSON.parse(readFileSync(0,'utf8'));
-assert.ok(Number.isInteger(port));
+// A single bounded message from the wizard test. Neither request destinations
+// nor the account name can be changed through the input pipe.
+async function fixture(){
+  const chunks=[];
+  let bytes=0;
+  for await(const chunk of process.stdin){
+    bytes+=chunk.length;
+    if(bytes>16384)throw Error('Oversized relay fixture');
+    chunks.push(chunk);
+  }
+  const {password,key,cert,token}=JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  if(typeof password!=='string'||!/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(password))
+    throw Error('Invalid temporary password');
+  return {password,key,cert,token};
+}
+const {password,key,cert,token}=await fixture();
 const recipient='review@example.test';
 assert.equal(process.env.SQUIRREL_MAIL_RELAY_URL,'https://127.0.0.1:18443/accept');
 assert.equal(process.env.SQUIRREL_MAIL_RECIPIENTS,recipient);
@@ -22,7 +35,7 @@ const relay=createServer({key,cert},async(req,res)=>{
 });
 const headers={};
 async function request(path,data,status=200){
-  const response=await fetch('http://127.0.0.1:'+port+'/api/v1/'+path,{
+  const response=await fetch('http://127.0.0.1:3001/api/v1/'+path,{
     method:data?'POST':'GET',headers:{...headers,...(data?{'content-type':'application/json'}:{})},
     body:JSON.stringify(data),redirect:'error',signal:AbortSignal.timeout(15000),
   });
@@ -42,7 +55,7 @@ async function request(path,data,status=200){
 relay.listen(18443,'127.0.0.1');
 await once(relay,'listening');
 try{
-  await request('auth/login',credentials);
+  await request('auth/login',{username:'wizardadmin',password});
   // An empty PostgreSQL workspace needs its first warehouse for catalog edits.
   await request('warehouses',{code:'RELAY',name:'Review warehouse',timezone:'Europe/Berlin'},201);
   for(const [id,address] of [['allowed',recipient],['blocked','other@example.test']]){
