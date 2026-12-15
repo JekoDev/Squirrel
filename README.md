@@ -36,7 +36,7 @@ Frag mich in einfachen Worten immer nur eine Sache auf einmal. Empfiehl mir
 eine passende Option. Richte auf Wunsch Gemma 4 E2B lokal ein und stelle
 die Apps für meine Geräte bereit. Lass mich Passwörter selbst eingeben.
 Wenn ich online arbeiten möchte, installiere Squirrel per SSH auf meinem
-Server. Nutze scripts/setup-remote.mjs für die Installation und die externe
+Server. Starte mit scripts/setup-remote.mjs und --preflight. Übernimm die externe
 Prüfung. Richte PostgreSQL, Domain, Firewall und HTTPS ein. Verwende
 --prepare und lass mich das erste Konto privat anlegen. Prüfe von außen,
 ob die Anmeldung erreichbar und der Bestand für Besucher gesperrt ist.
@@ -56,7 +56,7 @@ Set up Squirrel for me from https://github.com/JekoDev/Squirrel
 Read docs/agent-setup.md first and perform the setup yourself.
 Ask one simple question at a time and recommend a suitable option.
 Offer local Gemma 4 E2B and prepare the apps I want for my devices.
-If I choose online access, use scripts/setup-remote.mjs over SSH with --prepare, PostgreSQL,
+If I choose online access, use scripts/setup-remote.mjs over SSH with --preflight, then --prepare, PostgreSQL,
 DNS, firewall and HTTPS. Let me create the first account privately.
 Verify the site and anonymous inventory restrictions from outside the server.
 Let me enter passwords privately. Test the setup, open Squirrel and
@@ -216,6 +216,8 @@ The [Windows x64 client](apps/desktop/README.md) opens a trusted Squirrel server
 
 Build and serve the web app, then open it online via localhost or HTTPS. Sign in, wait for the inventory to load and allow the service worker to finish installing. A first visit requires connectivity. The production build pins the HTML, styles, JavaScript and icons together by content hash. Close all Squirrel tabs after an upgrade to activate a waiting version. The development server does not register the worker.
 
+Offline stock changes require both a role that can change stock and edit access to that warehouse. An assigned pick alone grants no access. Sync pending work before planned permission changes. A disconnected device learns of revocation when it reconnects. At that point the app discards unsent work from the revoked session and requires a new login. Local expiry also locks the device.
+
 Receiving and putaway can be queued separately. Reconnect for quality inspection before putting accepted goods away. For assigned serial picks, enter the reserved serial before scanning the source and dispatch locations.
 
 If you change your password or authenticator in one tab, other tabs using the previous session must verify the new session online. Use **Retry** in an older tab after reconnecting. The previous tab’s deadline cannot extend access or erase pending work from the renewed session. An active tab that learns of revocation also locks other tabs in the same browser profile. A suspended tab checks again when it resumes.
@@ -322,7 +324,7 @@ The starter includes bilingual labels, configuration and data schemas, a test fi
 - The module runtime and Studio are early local slices: admins can enable or disable local declarative packages per tenant, but there is no package installer, signature verification, module migration, per-tenant capability grant, third-party executable plugin, connector, drag-and-drop editor, audience assignment, undo/redo or theme configuration. Changed module versions fail closed until configuration migration support exists. Only the shared overview page is configurable; other dashboards remain fixed React pages.
 - PostgreSQL API and worker startup have passed a disposable local process test. Production backup and restore remain open. Local SQLite maintenance commands only cover the demo.
 - Workflow definitions and approvals are managed through an admin editor/API. The editor supports the current data-only trigger and step types and previews a sample event without writes. The admin job queue provides outbox and scheduled-job dead-letter review/replay; approval expiry, fixed-interval ticks and IANA-time-zone cron ticks run through a durable local queue. External or inventory mutation actions, release-grade concurrency evidence remain open.
-- The PWA has an app-shell cache and offline inventory view with local cycle-count, assigned-pick, putaway and PO-receipt queues. The server rechecks stock commands at sync; Chrome offline count replay has been exercised. Other task flows, cross-browser camera decoding, multi-tab expiry and physical shared-device checks remain open.
+- The PWA has an app-shell cache and offline inventory view with local cycle-count, assigned-pick, putaway and PO-receipt queues. The server rechecks stock commands at sync; Chrome offline count replay has been exercised. Chrome tests also cover multi-tab expiry and permission changes. Cross-browser camera decoding and physical shared-device checks remain open.
 - No model is bundled. Brain handles compact commands such as Seriennummer SN-1 and Lot L-01 SKU MOSS-001 locally. It asks for missing details and offers numbered SKU choices for reused serials. Free-form model requests require a configured provider. The native Ollama, Anthropic and OpenAI-compatible adapters support permission-filtered help, aggregate/per-product inventory and product lookup by SKU/name/barcode, warehouse-scoped lot/serial trace and aggregate movement reports, plus limited dashboard/workflow/internal-barcode/product-create/product-update proposals. The product requirement is that AI can operate every supported feature the signed-in user is permitted to use, through typed tools and the same server-side rules as the UI. Most app features do not yet have AI tools; broader provider setup, orchestration and held-out evaluation remain open. See [measured local results](BENCHMARKS.md).
 - No SAP/Odoo/ERPNext/carrier/accounting connector is implemented or tested against a real system.
 - Sales totals, tax previews and draft journals are estimates. Statutory accounting and compliance remain unverified.

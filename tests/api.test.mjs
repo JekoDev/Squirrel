@@ -4514,7 +4514,7 @@ test('offline serial pick cache and replay preserve the assigned identity throug
   assert.equal(assignment.statusCode, 200, JSON.stringify(assignment.json()));
 
   const assignedOrder = (await app.inject('/api/v1/orders')).json().find((order) => order.id === orderId);
-  const cached = toOfflinePickOrders([assignedOrder], currentUser.id);
+  const cached = toOfflinePickOrders([assignedOrder], currentUser.id,(await app.inject('/api/v1/warehouses')).json());
   assert.equal(cached.length, 1);
   assert.deepEqual(cached[0].lines[0].pickSources[0].serialNumbers, ['OFFLINE-PICK-SN-A']);
   const sourceId = cached[0].lines[0].pickSources[0].locationId;

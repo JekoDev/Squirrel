@@ -302,9 +302,22 @@ type OfflinePickSourceOrder = {
   }>;
 };
 
-/** Cache only active pick tasks explicitly assigned to this user, with no customer details. */
-export function toOfflinePickOrders(orders: OfflinePickSourceOrder[], userId: string): OfflinePickOrder[] {
-  return orders.flatMap((order) => {
+type SiteGrant={id:string;accessLevel?:string};
+
+/** A warehouse grant cannot grant a stock mutation missing from the account role. */
+export function stockWarehouses<T extends SiteGrant>(warehouses:T[],role:string|undefined){
+  if(role==='admin'||role==='warehouse_manager'||role==='operator')return warehouses;
+  return warehouses.map(site=>({...site,accessLevel:'view' as const}));
+}
+
+export function editableTasks<T extends {warehouseId:string}>(tasks:T[],warehouses:SiteGrant[]){
+  const editable=new Set(warehouses.filter(site=>site.accessLevel==='edit').map(site=>site.id));
+  return tasks.filter(task=>editable.has(task.warehouseId));
+}
+
+/** Only assigned, active tasks with current edit access belong in the cache. */
+export function toOfflinePickOrders(orders: OfflinePickSourceOrder[], userId: string,warehouses:SiteGrant[]): OfflinePickOrder[] {
+  return editableTasks(orders,warehouses).flatMap((order) => {
     const task = order.pickTask;
     if (!task || task.assignedUserId !== userId || ['completed', 'cancelled'].includes(task.status)
       || order.status !== 'reserved' || !order.pickDestinationId || !order.pickDestinationCode) return [];
@@ -318,7 +331,7 @@ export function toOfflinePickOrders(orders: OfflinePickSourceOrder[], userId: st
         toPick: toPick.toFixed(3),
         ...(line.lots?.length?{lotCodes:line.lots.map(l=>l.lotCode)}:{}),
         pickSources: line.pickSources.filter((source) => Number(source.remaining) > 0).map((source) => ({
-          ...source,
+          locationId:source.locationId,locationCode:source.locationCode,remaining:source.remaining,
           serialNumbers: source.serialNumbers ?? [],
         })),
       };

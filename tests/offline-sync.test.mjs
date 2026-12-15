@@ -1,3 +1,4 @@
+import {editableTasks,stockWarehouses} from '../apps/web/src/offline-sync.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { availableOfflinePutawayTasks, createOfflineCountEntry, createOfflinePickEntry, createOfflinePutawayEntry, createOfflineReceiptEntry, syncOfflineCounts, syncOfflinePicks, syncOfflinePutaways, syncOfflineReceipts, toOfflinePickOrders, toOfflinePutawayTasks, toOfflineReceiptOrders } from '../apps/web/src/offline-sync.ts';
@@ -92,12 +93,28 @@ test('offline pick cache includes only open tasks assigned to this user and omit
     pickOrder(),
     pickOrder({ id: 'other-user', pickTask: { assignedUserId: 'user-2', status: 'assigned', version: 1 } }),
     pickOrder({ id: 'closed', pickTask: { assignedUserId: 'user-1', status: 'completed', version: 5 } }),
-  ], 'user-1');
+    pickOrder({id:'read-only',warehouseId:'warehouse-2'}),
+    pickOrder({id:'removed',warehouseId:'warehouse-3'}),
+  ], 'user-1',[{id:'warehouse-1',accessLevel:'edit'},{id:'warehouse-2',accessLevel:'view'}]);
 
   assert.equal(cached.length, 1);
   assert.equal(cached[0].id, 'order-1');
   assert.equal(cached[0].lines[0].toPick, '2.000');
   assert.equal('customerName' in cached[0], false);
+});
+
+test('cached warehouse work needs both current role and warehouse edit access',()=>{
+  const sites=[{id:'warehouse-1',accessLevel:'edit'},{id:'warehouse-2',accessLevel:'view'}];
+  for(const role of ['viewer',undefined,'unknown']){
+    const effective=stockWarehouses(sites,role);
+    assert.deepEqual(effective.map(w=>w.accessLevel),['view','view']);
+    assert.deepEqual(toOfflinePickOrders([pickOrder()],'user-1',effective),[]);
+    assert.deepEqual(editableTasks([{warehouseId:'warehouse-1'}],effective),[]);
+  }
+  for(const role of ['admin','operator','warehouse_manager']){
+    const grants=stockWarehouses(sites,role);
+    assert.deepEqual(editableTasks([{warehouseId:'warehouse-1'},{warehouseId:'warehouse-2'}],grants),[{warehouseId:'warehouse-1'}]);
+  }
 });
 
 test('offline picks keep stable tenant/user scoped idempotency identity', () => {

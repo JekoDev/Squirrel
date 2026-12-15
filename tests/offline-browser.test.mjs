@@ -58,6 +58,25 @@ async function runChrome(profile,origin,promise,reject) {
     }
 }
 
+async function prepareRightsChange(app,mode,password){
+  const bootstrap=await app.inject({method:'POST',url:'/api/v1/auth/bootstrap',payload:{
+    username:'supervisor',displayName:'Supervisor',password:randomBytes(24).toString('hex'),sampleData:true}});
+  assert.equal(bootstrap.statusCode,201);
+  const headers={cookie:bootstrap.headers['set-cookie'].split(';')[0],'x-csrf-token':bootstrap.json().csrfToken};
+  const admin=async(method,path,payload)=>{
+    const r=await app.inject({method,url:'/api/v1/'+path,headers:{...headers,'idempotency-key':randomBytes(16).toString('hex')},payload});
+    assert.ok([200,201].includes(r.statusCode),path+' '+r.statusCode);
+    return r.json();
+  };
+  const grants=accessLevel=>[{warehouseId:'warehouse-main',accessLevel}];
+  const user=await admin('POST','users',{username:'tester',displayName:'Session Test',role:'operator',
+    password,warehouseGrants:grants('edit')});
+  const {orderId}=await admin('POST','orders',{customerName:'Assigned order',lines:[{sku:'MOSS-001',quantity:'1'}]});
+  const order=(await admin('GET','orders')).find(row=>row.id===orderId);
+  await admin('PATCH','orders/'+orderId+'/pick-task',{assignedUserId:user.id,expectedVersion:order.pickTask.version});
+  return ()=>admin('PATCH','users/'+user.id,mode==='rights-role'?{role:'viewer'}:{warehouseGrants:grants('view')});
+}
+
 test('Chrome verifies first-run sample choices, CSV onboarding, authenticator setup, remote session revocation, offline serial picking, receiving, putaway, cross-tab logout, user switch, session rotation, revocation and expiry',
   {skip:chrome ? false : 'Set SQUIRREL_TEST_CHROME to a Chrome executable.'}, async t=>{
     const { buildServer } = await import('../apps/api/src/server.ts');
@@ -88,9 +107,11 @@ test('Chrome verifies first-run sample choices, CSV onboarding, authenticator se
       if(!/^[a-f0-9]{64}$/.test(runKey))throw Error('Missing test run');
       const signalOptions={headers:{'x-test-run':runKey},cache:'no-store'};
     `;
-    for (const mode of ['tabs-missed','tabs-expiry','tabs-revoke','tabs-rotate','storage-read','storage-clear','storage-marker','recovery','setup-empty','setup-samples','setup-reset-empty','setup-reset-samples','mandatory','authenticator','sessions','employees','reset','receiving-pages','receiving','picking','tabs','generation','revoke','expiry']) {
+    for (const mode of ['rights-site','rights-role','tabs-missed','tabs-expiry','tabs-revoke','tabs-rotate','storage-read','storage-clear','storage-marker','recovery','setup-empty','setup-samples','setup-reset-empty','setup-reset-samples','mandatory','authenticator','sessions','employees','reset','receiving-pages','receiving','picking','tabs','generation','revoke','expiry']) {
       const dbPath=join(dir,mode+'.sqlite');
-      const recoveryPassword=mode==='recovery'?randomBytes(24).toString('hex'):'';
+      const rights=mode.startsWith('rights-');
+      const recoveryPassword=mode==='recovery'||rights?randomBytes(24).toString('hex'):'';
+      let downgrade;
       const runKey=randomBytes(32).toString('hex');
       let maintenance;
       const savedEnv={...process.env};
@@ -121,7 +142,7 @@ test('Chrome verifies first-run sample choices, CSV onboarding, authenticator se
         const receipt=await sqliteTransaction(db,()=>issueSqliteSetup(db,{tenantId,generation:1,dir}));
         resetCode=JSON.parse(await readFile(receipt.file,'utf8')).code;
       }
-      const driver=mode.startsWith('storage-')||mode.startsWith('tabs-')||['tabs','generation','recovery','revoke','expiry'].includes(mode)?script:receiving;
+      const driver=rights||mode.startsWith('storage-')||mode.startsWith('tabs-')||['tabs','generation','recovery','revoke','expiry'].includes(mode)?script:receiving;
       await writeFile(join(webRoot,'check.js'),driverGuard+driver.replaceAll('__ENTRY__',entry)
         .replace('__SCENARIO__',mode).replace('__TEST_PASSWORD__',recoveryPassword).replace('__RESET_TEST_CODE__',resetCode));
       const {promise,resolve,reject}=Promise.withResolvers();
@@ -141,10 +162,14 @@ test('Chrome verifies first-run sample choices, CSV onboarding, authenticator se
           resolve(decodeURIComponent(request.url.split('=')[1]));
           return;
         }
-        const action={recovery:'restore',generation:'advance',expiry:'shorten',revoke:'revoke',
+        const action=rights?'downgrade':{recovery:'restore',generation:'advance',expiry:'shorten',revoke:'revoke',
           'tabs-missed':'shorten','tabs-expiry':'shorten','tabs-revoke':'revoke'}[mode];
         if(!action||actionUsed||request.url!=='/signal.txt?'+action)return reply.code(403).send();
         actionUsed=true;
+        if(rights){
+          try{await downgrade();}
+          catch(error){reject(error);throw error;}
+        }
         if(mode==='recovery' && request.url==='/signal.txt?restore' && !recovered){
           recovered=true;
           try{
@@ -165,9 +190,15 @@ test('Chrome verifies first-run sample choices, CSV onboarding, authenticator se
       const timeout=setTimeout(()=>reject(new Error('Session browser test timeout: '+mode)),45000);
       try {
         const origin=await app.listen({host:'127.0.0.1',port:0});
+        if(rights)downgrade=await prepareRightsChange(app,mode,recoveryPassword);
         assert.equal((await app.inject('/signal.txt?result=passed')).statusCode,403);
         assert.equal((await app.inject('/signal.txt?restore')).statusCode,403);
         await runChrome(join(dir,'profile-'+mode),origin+'/check.html#'+runKey,promise,reject);
+        if(rights){
+          assert.ok(actionUsed);
+          assert.ok(!trace.includes('/api/v1/counts'),'revoked count was sent');
+          assert.equal(trace.filter(url=>url==='/api/v1/auth/login').length,2);
+        }
         if(mode.startsWith('tabs-')){
           if(mode!=='tabs-rotate')assert.ok(actionUsed,mode);
           assert.deepEqual(countScopes,[],mode+' must not submit the queued count');

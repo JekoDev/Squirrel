@@ -8,6 +8,8 @@ Der [Docker-Test auf GitHub](https://github.com/JekoDev/Squirrel/actions/runs/49
 
 Für einen frischen Linux-Server mit Git, Node.js und Docker kann dein Agent die Installation per SSH vorbereiten. Verwende einen geprüften SSH-Zugang und einen eigenen Projektordner. Die folgenden Beispiele setzen den SSH-Alias `lager` voraus. Vor der ersten Verbindung den Hostschlüssel beim Hoster abgleichen. Der Agent prüft die gewünschte Git-Version auf dem Server vor dem Start.
 
+Prüfe zuerst vom PC aus mit `node scripts/setup-remote.mjs lager --preflight`, ob Linux, Git, Node.js ab 24.13, Docker-Zugriff, Compose mit `--wait` und ein beschreibbarer Heimatordner verfügbar sind. Der Befehl installiert nichts und startet keine Container. Behebe gemeldete Probleme und wiederhole die Prüfung. Prüfe bestehende Installationen, DNS und die Belegung der Ports separat. Für einen neuen Server geht es so weiter.
+
 ```sh
 node scripts/setup-remote.mjs lager --prepare
 node scripts/setup-remote.mjs lager --tunnel

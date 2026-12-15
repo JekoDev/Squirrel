@@ -15,6 +15,39 @@ function fixture(output){
   },async verify(domain){calls.push(['verify',domain]);return 'https://'+domain;}};
 }
 
+test('preflight reports only known requirements before cloning or starting services',async()=>{
+  const args=['lager','--preflight'];
+  const f=fixture('private diagnostic\nSQUIRREL_MISSING=');
+  assert.match(await remoteSetup(args,f),/^Servervoraussetzungen erfüllt/);
+  assert.equal(f.calls.length,1);
+  assert.equal(f.calls[0][0],'ssh');
+  assert.doesNotMatch(f.calls[0].at(-1),/git clone|mkdir|setup-server|--show-code/);
+  await assert.rejects(remoteSetup(args,fixture('private diagnostic\nSQUIRREL_MISSING= node docker')),
+    /^Error: Bitte prüfen oder einrichten – Node.js ab 24.13, Zugriff auf den Docker-Dienst\.$/);
+  for(const output of ['','secret','SQUIRREL_MISSING= secret'])
+    await assert.rejects(remoteSetup(args,fixture(output)),/^Error: Serverprüfung unvollständig\. SSH-Verbindung prüfen\.$/);
+});
+
+test('remote shell checks Compose wait support and Docker access',{skip:process.platform==='win32'&&!process.env.SQUIRREL_TEST_BASH},async()=>{
+  const probe=(version,flag,access)=>remoteSetup(['lager','--preflight'],{run(_,args){
+    const shell=`uname(){ echo Linux; }
+git(){ return 0; }
+docker(){
+  case "$1 $2" in
+    "info ") return ${access};;
+    "compose version") echo ${version};;
+    "compose up") test "$3" = --help && echo "  ${flag}  description";;
+    *) exit 1;;
+  esac
+}
+`;
+    return execFileSync(process.env.SQUIRREL_TEST_BASH||'sh',['-c',shell+args.at(-1)],{encoding:'utf8'}).trim();
+  }});
+  assert.match(await probe('v2.39','--wait',0),/erfüllt/);
+  await assert.rejects(probe('2.1','--wait-timeout',0),/Compose/);
+  await assert.rejects(probe('1.9','--wait',1),/Docker-Dienst.*Compose/);
+});
+
 test('remote preparation pins the commit and reports only the setup state',async()=>{
   for(const state of ['pending','ready']){
     const f=fixture('private diagnostic\nSQUIRREL_SETUP='+state);

@@ -1,3 +1,4 @@
+import {editableTasks,stockWarehouses} from './offline-sync.ts';
 import {useReceivingPage} from './ReceivingPages.tsx';
 import { HandlingToolbar, Markers, PickMarkers, matchesHandling } from './Handling.tsx';
 import { lowStockProducts } from './stock-status.ts';
@@ -81,6 +82,14 @@ function parseSerialList(value: string): string[] {
   return value.split(/[\\n,;]+/).map((serial) => serial.trim()).filter(Boolean);
 }
 
+function restoreStockAccess(cache:OfflineInventoryCache,user:AuthUser){
+  const warehouses=stockWarehouses(cache.warehouses,user.role);
+  return {...cache,warehouses,
+    pickOrders:editableTasks(cache.pickOrders??[],warehouses),
+    receiptOrders:editableTasks(cache.receiptOrders??[],warehouses),
+    putawayTasks:editableTasks(cache.putawayTasks??[],warehouses)};
+}
+
 function toOfflineSnapshot(cache: OfflineInventoryCache): Snapshot {
   return {
     products: cache.products,
@@ -101,7 +110,7 @@ function cacheableOfflineInventory(snapshot: Snapshot, userId: string): OfflineI
     warehouses: snapshot.warehouses,
     locations: snapshot.locations,
     inventory: snapshot.inventory.map(({productNote,locationNote,lots,...row})=>({...row,lots:lots.map(({note,...lot})=>lot)})),
-    pickOrders: toOfflinePickOrders(snapshot.orders, userId),
+    pickOrders: toOfflinePickOrders(snapshot.orders, userId,snapshot.warehouses),
     receiptOrders: toOfflineReceiptOrders(snapshot.purchaseOrders, snapshot.locations, snapshot.warehouses, snapshot.products),
     putawayTasks: toOfflinePutawayTasks(snapshot.putawayTasks, snapshot.locations, snapshot.warehouses),
   };
@@ -862,20 +871,21 @@ export function App() {
       const canManageCatalog = currentUser?.role === 'admin' || currentUser?.role === 'warehouse_manager';
       const catalogRequest = canManageCatalog ? get<Catalog>('/catalog') : Promise.resolve(null as Catalog | null);
       const [dashboard, products, warehouses, locations, orders, movements, inventory, modules, layout, users, catalog, deadLetters, deadLetterJobs, connectorDeadLetters, connectorUnknownOutcomes, connectorStagingBatches, workflows, suppliers, customers, purchaseOrders, purchaseOrderDiscrepancies, advanceShipmentNotices, qualityInspections, putawayTasks, cycleCountAdjustments, accessRequests, accessRequestWarehouses] = await Promise.all([
-        get<Dashboard>('/dashboard'), get<Product[]>('/products'), get<Warehouse[]>('/warehouses'), get<Location[]>('/locations'),
+        get<Dashboard>('/dashboard'), get<Product[]>('/products'), get<Warehouse[]>('/warehouses').then(sites=>stockWarehouses(sites,currentUser?.role)), get<Location[]>('/locations'),
         get<Order[]>('/orders'), get<Movement[]>('/movements'), get<InventoryRow[]>('/inventory'), get<ManagedModule[]>('/modules'), get<DashboardLayoutRevision>('/dashboard/layout'), userRequest, catalogRequest, deadLetterRequest, deadLetterJobsRequest, connectorDeadLettersRequest, connectorUnknownOutcomesRequest, connectorStagingBatchesRequest, workflowsRequest,
         get<Supplier[]>('/suppliers'), get<Customer[]>('/customers'), get<PurchaseOrder[]>('/purchase-orders'), get<PurchaseOrderDiscrepancy[]>('/purchase-order-discrepancies'), get<AdvanceShipmentNotice[]>('/advance-shipment-notices'), get<QualityInspection[]>('/quality-inspections'), get<PutawayTask[]>('/putaway-tasks'), get<CycleCountAdjustment[]>('/cycle-count-adjustments'),
         get<WarehouseAccessRequest[]>('/warehouse-access-requests'), get<WarehouseAccessRequestOption[]>('/warehouse-access-requests/warehouses'),
       ]);
       const nextSnapshot = { dashboard, products, warehouses, locations, orders, movements, inventory, modules, layout, users, catalog, deadLetters, deadLetterJobs, connectorDeadLetters, connectorUnknownOutcomes, connectorStagingBatches, workflows, suppliers, customers, purchaseOrders, purchaseOrderDiscrepancies, advanceShipmentNotices, qualityInspections, putawayTasks, cycleCountAdjustments, accessRequests, accessRequestWarehouses };
       setSnapshot(nextSnapshot);
-      setOfflinePickOrders(currentUser ? toOfflinePickOrders(nextSnapshot.orders, currentUser.id) : []);
-      setOfflineReceiptOrders(currentUser ? toOfflineReceiptOrders(nextSnapshot.purchaseOrders, nextSnapshot.locations, nextSnapshot.warehouses, nextSnapshot.products) : []);
-      setOfflinePutawayTasks(currentUser ? toOfflinePutawayTasks(nextSnapshot.putawayTasks, nextSnapshot.locations, nextSnapshot.warehouses) : []);
+      const cache=currentUser?cacheableOfflineInventory(nextSnapshot,currentUser.id):null;
+      setOfflinePickOrders(cache?.pickOrders??[]);
+      setOfflineReceiptOrders(cache?.receiptOrders??[]);
+      setOfflinePutawayTasks(cache?.putawayTasks??[]);
       setConnectionState('connected');
       setOfflineMode(false);
-      if (currentUser && tenantId) {
-        void saveOfflineSnapshot(tenantId, offlineOwner(currentUser), cacheableOfflineInventory(nextSnapshot, currentUser.id)).catch(() => setOfflineStorageFailed(true));
+      if (currentUser && tenantId && cache) {
+        void saveOfflineSnapshot(tenantId, offlineOwner(currentUser), cache).catch(() => setOfflineStorageFailed(true));
         void Promise.all([listOfflineCounts(tenantId, offlineOwner(currentUser)), listOfflinePicks(tenantId, offlineOwner(currentUser)), listOfflineReceipts(tenantId, offlineOwner(currentUser)), listOfflinePutaway(tenantId, offlineOwner(currentUser))]).then(async ([counts, picks, receipts, putaways]) => {
           const submittedCounts = counts.filter((entry) => entry.status === 'submitted');
           const submittedPicks = picks.filter((entry) => entry.status === 'submitted');
@@ -921,10 +931,11 @@ export function App() {
           try {
             const cached = await readOfflineSnapshot<OfflineInventoryCache>(tenantId, offlineOwner(currentUser));
             if (cached && Date.now() - cached.storedAt <= OFFLINE_SNAPSHOT_TTL_MS) {
-              setSnapshot(toOfflineSnapshot(cached.snapshot));
-              setOfflinePickOrders(cached.snapshot.pickOrders ?? []);
-              setOfflineReceiptOrders(cached.snapshot.receiptOrders ?? []);
-              setOfflinePutawayTasks(cached.snapshot.putawayTasks ?? []);
+              const restored=restoreStockAccess(cached.snapshot,currentUser);
+              setSnapshot(toOfflineSnapshot(restored));
+              setOfflinePickOrders(restored.pickOrders);
+              setOfflineReceiptOrders(restored.receiptOrders);
+              setOfflinePutawayTasks(restored.putawayTasks);
             }
             else if (cached) void deleteOfflineSnapshot(tenantId, offlineOwner(currentUser)).catch(() => undefined);
           } catch { /* Continue with the connection error if the local cache cannot be read. */ }
@@ -994,10 +1005,11 @@ export function App() {
                 setExpiresAt(cachedIdentity.expiresAt);
                 setCurrentUser(cachedIdentity.user);
                 setTenantId(cachedIdentity.tenantId);
-                setSnapshot(toOfflineSnapshot(cached.snapshot));
-                setOfflinePickOrders(cached.snapshot.pickOrders ?? []);
-                setOfflineReceiptOrders(cached.snapshot.receiptOrders ?? []);
-                setOfflinePutawayTasks(cached.snapshot.putawayTasks ?? []);
+                const restored=restoreStockAccess(cached.snapshot,cachedIdentity.user);
+                setSnapshot(toOfflineSnapshot(restored));
+                setOfflinePickOrders(restored.pickOrders);
+                setOfflineReceiptOrders(restored.receiptOrders);
+                setOfflinePutawayTasks(restored.putawayTasks);
                 setPage('inventory');
                 setOfflineMode(true);
                 setConnectionState(navigator.onLine ? 'server_unavailable' : 'offline');

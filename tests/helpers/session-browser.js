@@ -41,9 +41,10 @@ async function verify() {
     await until(async()=> (await records()).join()==='1,1,0');
     return;
   }
-  const password=mode==='recovery'?recoveryPassword:crypto.randomUUID();
-  const response = await fetch('/api/v1/auth/bootstrap',{method:'POST',headers:{'content-type':'application/json'},
-    body:JSON.stringify({username:'tester',displayName:'Session Test',password})});
+  const rights=mode.startsWith('rights-');
+  const password=mode==='recovery'||rights?recoveryPassword:crypto.randomUUID();
+  const response = await fetch(rights?'/api/v1/auth/login':'/api/v1/auth/bootstrap',{method:'POST',headers:{'content-type':'application/json'},
+    body:JSON.stringify({username:'tester',...(!rights?{displayName:'Session Test'}:{}),password})});
   if (!response.ok) { stage+=' '+response.status+' '+(await response.json()).error?.code; throw new Error(stage); }
   if (['expiry','tabs-expiry','tabs-missed'].includes(mode)) await fetch('/signal.txt?shorten',signalOptions);
   stage = 'authenticated shell';
@@ -51,6 +52,7 @@ async function verify() {
   await until(()=>document.querySelector('.app-shell') && document.querySelector('.sidebar'));
   stage = 'encrypted snapshot';
   await until(async()=> (await records()).join()==='1,1,0');
+  if(rights)return verifyRightsChange(password);
   if (mode==='tabs'||mode.startsWith('tabs-')||mode.startsWith('storage-')) {
     const viewerPassword=crypto.randomUUID();
     if(mode==='tabs'){
@@ -130,6 +132,31 @@ async function verify() {
   const realFetch=await queueCount('12');
   await checkOutage(mode,realFetch);
 }
+async function verifyRightsChange(password){
+  const hasPicks=()=>Array.from(document.querySelectorAll('.nav-item')).some(el=>/Orders|Aufträge/.test(el.textContent));
+  const network=await queueCount('12');
+  stage=mode+' pending count and assigned order before downgrade';
+  if(!hasPicks())throw Error(stage);
+  stage=mode+' independent administrator changes access';
+  if(!(await network('/signal.txt?downgrade',signalOptions)).ok)throw Error(stage);
+  window.fetch=network;
+  window.dispatchEvent(new Event('online'));
+  stage=mode+' require sign-in and discard old work before replay';
+  await until(()=>document.querySelector('.auth-screen-login'));
+  await until(async()=> (await records()).join()==='0,0,0');
+  stage=mode+' sign back into the same account';
+  await signBackIn(password);
+  stage=mode+' view stock without offering unauthorized offline work';
+  const me=await (await network('/api/v1/auth/me')).json();
+  const sites=await (await network('/api/v1/warehouses')).json();
+  if(me.user.role!==(mode==='rights-role'?'viewer':'operator') ||
+    sites.find(w=>w.id==='warehouse-main')?.accessLevel!==(mode==='rights-role'?'edit':'view'))throw Error(stage);
+  window.fetch=(url,options)=>String(url).includes('/api/')?Promise.reject(new TypeError('Offline')):network(url,options);
+  window.dispatchEvent(new Event('offline'));
+  await until(()=>document.querySelector('.offline-deadline')&&document.body.innerText.includes('MOSS-001'));
+  if(hasPicks()||document.querySelector('.count-form'))throw Error(stage);
+}
+
 async function verifySharedSession(other,password,fetchOther){
   const key='squirrel.offline.session.v1';
   const original=JSON.parse(other.sessionStorage.getItem(key)).expiresAt;
@@ -265,6 +292,9 @@ async function checkDeferredLogout(password){
   stage=mode+' pending records retained until cleanup';
   if((await records()).join()!=='1,1,1')throw Error(stage);
   stage=mode+' same account must clean up before resuming';
+  await signBackIn(password);
+}
+async function signBackIn(password){
   const form=document.querySelector('.auth-form');
   for(const [selector,value] of [['input[autocomplete=username]','tester'],['input[type=password]',password]]){
     const field=form.querySelector(selector);
