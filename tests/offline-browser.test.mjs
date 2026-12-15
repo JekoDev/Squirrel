@@ -56,7 +56,7 @@ async function runChrome(profile,origin,promise,reject) {
     }
 }
 
-test('Chrome verifies first-run sample choices, CSV onboarding, authenticator setup, remote session revocation, offline serial picking, receiving, putaway, cross-tab logout, user switch, revocation and expiry',
+test('Chrome verifies first-run sample choices, CSV onboarding, authenticator setup, remote session revocation, offline serial picking, receiving, putaway, cross-tab logout, user switch, session rotation, revocation and expiry',
   {skip:chrome ? false : 'Set SQUIRREL_TEST_CHROME to a Chrome executable.'}, async t=>{
     const { buildServer } = await import('../apps/api/src/server.ts');
     const { DatabaseSync } = await import('node:sqlite');
@@ -69,6 +69,14 @@ test('Chrome verifies first-run sample choices, CSV onboarding, authenticator se
     const entry=html.match(/<script[^>]+src="([^"]+)"/)[1];
     const script=await readFile(new URL('./helpers/session-browser.js',import.meta.url),'utf8');
     await writeFile(join(webRoot,'check.html'),html.replace(entry,'/check.js'));
+    // Simulate a peer missing both cross-tab notifications but retaining its
+    // local expiry timer and access to the shared storage when it wakes.
+    await writeFile(join(webRoot,'quiet.html'),html.replace(entry,'/quiet.js'));
+    await writeFile(join(webRoot,'quiet.js'),`
+      window.BroadcastChannel=undefined;
+      window.addEventListener('storage',event=>event.stopImmediatePropagation(),true);
+      await import(${JSON.stringify(entry)});
+    `);
     await writeFile(join(webRoot,'signal.txt'),'ok');
     const receiving = await readFile(new URL('./helpers/receiving-browser.js',import.meta.url),'utf8');
     // The test runner chooses the scenario. Serve only its driver. Keep the one-run
@@ -78,7 +86,7 @@ test('Chrome verifies first-run sample choices, CSV onboarding, authenticator se
       if(!/^[a-f0-9]{64}$/.test(runKey))throw Error('Missing test run');
       const signalOptions={headers:{'x-test-run':runKey},cache:'no-store'};
     `;
-    for (const mode of ['storage-read','storage-clear','storage-marker','recovery','setup-empty','setup-samples','setup-reset-empty','setup-reset-samples','mandatory','authenticator','sessions','employees','reset','receiving-pages','receiving','picking','tabs','generation','revoke','expiry']) {
+    for (const mode of ['tabs-missed','tabs-expiry','tabs-revoke','tabs-rotate','storage-read','storage-clear','storage-marker','recovery','setup-empty','setup-samples','setup-reset-empty','setup-reset-samples','mandatory','authenticator','sessions','employees','reset','receiving-pages','receiving','picking','tabs','generation','revoke','expiry']) {
       const dbPath=join(dir,mode+'.sqlite');
       const recoveryPassword=mode==='recovery'?randomBytes(24).toString('hex'):'';
       const runKey=randomBytes(32).toString('hex');
@@ -111,7 +119,7 @@ test('Chrome verifies first-run sample choices, CSV onboarding, authenticator se
         const receipt=await sqliteTransaction(db,()=>issueSqliteSetup(db,{tenantId,generation:1,dir}));
         resetCode=JSON.parse(await readFile(receipt.file,'utf8')).code;
       }
-      const driver=mode.startsWith('storage-')||['tabs','generation','recovery','revoke','expiry'].includes(mode)?script:receiving;
+      const driver=mode.startsWith('storage-')||mode.startsWith('tabs-')||['tabs','generation','recovery','revoke','expiry'].includes(mode)?script:receiving;
       await writeFile(join(webRoot,'check.js'),driverGuard+driver.replaceAll('__ENTRY__',entry)
         .replace('__SCENARIO__',mode).replace('__TEST_PASSWORD__',recoveryPassword).replace('__RESET_TEST_CODE__',resetCode));
       const {promise,resolve,reject}=Promise.withResolvers();
@@ -131,7 +139,8 @@ test('Chrome verifies first-run sample choices, CSV onboarding, authenticator se
           resolve(decodeURIComponent(request.url.split('=')[1]));
           return;
         }
-        const action={recovery:'restore',generation:'advance',expiry:'shorten',revoke:'revoke'}[mode];
+        const action={recovery:'restore',generation:'advance',expiry:'shorten',revoke:'revoke',
+          'tabs-missed':'shorten','tabs-expiry':'shorten','tabs-revoke':'revoke'}[mode];
         if(!action||actionUsed||request.url!=='/signal.txt?'+action)return reply.code(403).send();
         actionUsed=true;
         if(mode==='recovery' && request.url==='/signal.txt?restore' && !recovered){
@@ -145,7 +154,7 @@ test('Chrome verifies first-run sample choices, CSV onboarding, authenticator se
           db.exec('UPDATE tenants SET reset_generation=2');
         }
         if (request.url==='/signal.txt?shorten') {
-          db.prepare('UPDATE auth_sessions SET expires_at=?').run(new Date(Date.now()+4400).toISOString());
+          db.prepare('UPDATE auth_sessions SET expires_at=?').run(new Date(Date.now()+(mode.startsWith('tabs-')?8000:4400)).toISOString());
         }
         if (request.url==='/signal.txt?revoke') {
           db.prepare('UPDATE auth_sessions SET revoked_at=?').run(new Date().toISOString());
@@ -157,6 +166,11 @@ test('Chrome verifies first-run sample choices, CSV onboarding, authenticator se
         assert.equal((await app.inject('/signal.txt?result=passed')).statusCode,403);
         assert.equal((await app.inject('/signal.txt?restore')).statusCode,403);
         await runChrome(join(dir,'profile-'+mode),origin+'/check.html#'+runKey,promise,reject);
+        if(mode.startsWith('tabs-')){
+          if(mode!=='tabs-rotate')assert.ok(actionUsed,mode);
+          assert.deepEqual(countScopes,[],mode+' must not submit the queued count');
+          if(mode==='tabs-rotate'||mode==='tabs-missed')assert.equal(trace.filter(url=>url==='/api/v1/auth/password').length,1);
+        }
         if(mode.startsWith('storage-')){
           assert.equal(trace.filter(url=>url==='/api/v1/auth/logout').length,1);
           assert.equal(countScopes.length,0);

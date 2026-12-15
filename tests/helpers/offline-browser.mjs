@@ -109,6 +109,10 @@ async function verify() {
   check((await store.readOfflineSnapshot('other','user')).snapshot.count===24);
   await store.clearOfflineUserData('other','user');
   check((await raw('offline-keys')).length===0);
+  stage='late reconnect cannot provision a key for a retired session';
+  let checked=false;
+  await store.prepareOfflineStorage('main','user',()=>{checked=true;return false;});
+  check(checked && (await raw('offline-keys')).length===0);
 }
 
 verify().then(()=> 'passed',()=>stage).then(status=>fetch('/result',{method:'POST',body:status}));

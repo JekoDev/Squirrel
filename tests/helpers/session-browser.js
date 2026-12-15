@@ -44,13 +44,13 @@ async function verify() {
   const response = await fetch('/api/v1/auth/bootstrap',{method:'POST',headers:{'content-type':'application/json'},
     body:JSON.stringify({username:'tester',displayName:'Session Test',password})});
   if (!response.ok) { stage+=' '+response.status+' '+(await response.json()).error?.code; throw new Error(stage); }
-  if (mode==='expiry') await fetch('/signal.txt?shorten',signalOptions);
+  if (['expiry','tabs-expiry','tabs-missed'].includes(mode)) await fetch('/signal.txt?shorten',signalOptions);
   stage = 'authenticated shell';
   await import('__ENTRY__');
   await until(()=>document.querySelector('.app-shell') && document.querySelector('.sidebar'));
   stage = 'encrypted snapshot';
   await until(async()=> (await records()).join()==='1,1,0');
-  if (mode==='tabs'||mode.startsWith('storage-')) {
+  if (mode==='tabs'||mode.startsWith('tabs-')||mode.startsWith('storage-')) {
     const viewerPassword=crypto.randomUUID();
     if(mode==='tabs'){
       stage='provision viewer without warehouse access';
@@ -60,10 +60,11 @@ async function verify() {
       if (created.status!==201) throw new Error(stage);
     }
     stage='second tab online';
-    const other=window.open('/','squirrel-shared-session');
+    const other=window.open(mode==='tabs-missed'?'/quiet.html':'/','squirrel-shared-session');
     await until(()=>other.document.querySelector('.sign-out-button'));
     await wait(400);
     stage='second tab queues a count';
+    const fetchOther=other.fetch.bind(other);
     other.fetch=()=>Promise.reject(new TypeError('Offline'));
     other.dispatchEvent(new other.Event('offline'));
     await until(()=>other.document.querySelector('.count-form'));
@@ -77,6 +78,11 @@ async function verify() {
     await wait(150);
     form.requestSubmit();
     await until(async()=> (await records()).join()==='1,1,1');
+    if(mode.startsWith('tabs-')){
+      await verifySharedSession(other,password,fetchOther);
+      other.close();
+      return;
+    }
     if(mode.startsWith('storage-')){
       other.close();
       await checkDeferredLogout(password);
@@ -123,6 +129,80 @@ async function verify() {
   const realFetch=await queueCount('12');
   await checkOutage(mode,realFetch);
 }
+async function verifySharedSession(other,password,fetchOther){
+  const key='squirrel.offline.session.v1';
+  const original=JSON.parse(other.sessionStorage.getItem(key)).expiresAt;
+  const peerDocument=other.document;
+  const locked=tab=>tab.document.querySelector('.auth-screen')&&!tab.document.querySelector('.app-shell')&&
+    !tab.sessionStorage.getItem(key)&&!tab.document.body.innerText.includes('Session Test');
+  if(mode==='tabs-rotate'||mode==='tabs-missed'){
+    stage='rotate live session using the account page';
+    document.querySelector('.profile-account').click();
+    await until(()=>document.querySelector('.account-panel form'));
+    const form=document.querySelector('.account-panel form');
+    const replacement=crypto.randomUUID();
+    const setValue=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;
+    for(const input of form.querySelectorAll('input[type=password]')){
+      setValue.call(input,input.autocomplete==='current-password'?password:replacement);
+      input.dispatchEvent(new Event('input',{bubbles:true}));
+    }
+    await wait(100);
+    form.requestSubmit();
+    await until(()=>Date.parse(JSON.parse(sessionStorage.getItem(key))?.expiresAt)>Date.parse(original));
+    stage='stale offline tab locked without adopting a new deadline';
+    if(mode==='tabs-missed'){
+      if(JSON.parse(other.sessionStorage.getItem(key))?.expiresAt!==original)throw Error(stage);
+      stage='missed rotation expires the old tab at its original deadline';
+      await until(()=>locked(other));
+      if(Date.now()<Date.parse(original))throw Error(stage);
+    }else{
+      await until(()=>locked(other));
+      if(Date.now()>=Date.parse(original))throw Error(stage);
+    }
+    stage='peer stays locked in place without loading another document';
+    if(other.document!==peerDocument)throw Error(stage);
+    await wait(500);
+    stage='old deadline cannot purge the renewed session or queued work';
+    if(!locked(other)||!document.querySelector('.app-shell')||!sessionStorage.getItem(key)||
+      (await records()).join()!=='1,1,1'||!(await fetch('/api/v1/auth/me')).ok)throw Error(stage);
+    return;
+  }
+  let release;
+  if(mode==='tabs-revoke'){
+    stage='hold an authenticated peer response during revocation';
+    const delayed=new Promise(resolve=>{release=resolve;});
+    let captured=false;
+    other.fetch=async (url,options)=>{
+      if(!String(url).endsWith('/auth/me')||options?.signal)throw new TypeError('Offline');
+      const response=await fetchOther(url,options);
+      if(!response.ok)throw Error(stage);
+      const data=await response.json();
+      return {ok:true,json:async()=>{captured=true;await delayed;return data;}};
+    };
+    other.dispatchEvent(new other.Event('online'));
+    await until(()=>captured);
+    stage='revoke session while peer has a delayed reconnect';
+    await fetch('/signal.txt?revoke',signalOptions);
+    window.dispatchEvent(new Event('online'));
+  }else{
+    const network=window.fetch;
+    window.fetch=(url,options)=>String(url).includes('/api/')?Promise.reject(new TypeError('Offline')):network(url,options);
+    window.dispatchEvent(new Event('offline'));
+    await until(()=>document.querySelector('.offline-deadline'));
+  }
+  stage=mode+' locks both tabs without a network reload';
+  await until(()=>locked(window)&&locked(other));
+  if(other.document!==peerDocument)throw Error(stage);
+  stage=mode+' clears cache, key and pending count';
+  await until(async()=> (await records()).join()==='0,0,0');
+  if(release){
+    release();
+    await wait(500);
+    stage='late reconnect must not reopen revoked session';
+    if(!locked(other)||!locked(window)||(await records()).join()!=='0,0,0')throw Error(stage);
+  }
+}
+
 async function checkDeferredLogout(password){
   const marker='squirrel.offline.pending-cleanup.v1';
   const setItem=Storage.prototype.setItem;

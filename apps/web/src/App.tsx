@@ -185,15 +185,23 @@ function sessionTransitionRecoveryDelay(): number {
   } catch { return SESSION_TRANSITION_TTL_MS; }
 }
 
-function readActiveOfflineScope(): OfflineScope | null {
+type ActiveScope=OfflineScope & {expiresAt?:string};
+function readActiveOfflineScope(): ActiveScope | null {
   try {
     const parsed: unknown = JSON.parse(localStorage.getItem(OFFLINE_ACTIVE_SCOPE_KEY) ?? 'null');
     if (!parsed || typeof parsed !== 'object') return null;
-    const record = parsed as { tenantId?: unknown; userId?: unknown };
+    const record = parsed as { tenantId?: unknown; userId?: unknown; expiresAt?:unknown };
     return typeof record.tenantId === 'string' && typeof record.userId === 'string'
-      ? { tenantId: record.tenantId, userId: record.userId }
+      ? { tenantId: record.tenantId, userId: record.userId,
+          ...(typeof record.expiresAt==='string'?{expiresAt:record.expiresAt}:{}) }
       : null;
   } catch { return null; }
+}
+
+// A peer may rotate the session for the same account. A shared deadline
+// only invalidates stale tabs. Only the server can grant a new deadline.
+function replacedSession(active:ActiveScope|null,scope:OfflineScope,deadline:string){
+  return !!active?.expiresAt && matchesOfflineScope(active,scope) && active.expiresAt!==deadline;
 }
 
 function originScopeMatches(scope: OfflineScope): boolean | null {
@@ -350,24 +358,32 @@ function rememberOfflineScopesForCleanup(scopes: readonly PendingCleanup[]): voi
   catch { /* Offline access is blocked when shared browser storage is unavailable. */ }
 }
 
+function forgetTabIdentity():void{
+  offlineIdentityBlocked=true;
+  try {sessionStorage.removeItem(OFFLINE_SESSION_KEY);} catch { /* The in-memory block still applies. */ }
+}
+
 function invalidateOfflineIdentity(): void {
   const previous = readStoredOfflineIdentity();
+  // Late failures in an already locked tab cannot invalidate its successor.
+  if(!previous && offlineIdentityBlocked)return;
   const active = readActiveOfflineScope();
   const scope = previous ? {tenantId:previous.tenantId,userId:offlineOwner(previous.user)} : active;
-  try { sessionStorage.removeItem(OFFLINE_SESSION_KEY); } catch { /* The in-memory block still applies. */ }
-  offlineIdentityBlocked = true;
+  forgetTabIdentity();
   if (isSessionTransitionPending() || (active && previous && !matchesOfflineScope(active,scope))) return;
+  if(previous && scope && replacedSession(active,scope,previous.expiresAt))return;
+  if(scope)rememberOfflineScopesForCleanup([{...scope,purge:true}]);
   setGlobalOfflineBlock();
   if (!scope) return;
-  rememberOfflineScopesForCleanup([{...scope,purge:true}]);
   // Order cleanup ahead of any later sign-in, even for the same account.
   offlineIdentityUpdate = offlineIdentityUpdate.then(async () => {
     await clearOfflineUserData(scope.tenantId,scope.userId);
   }).catch(() => { /* Keep access blocked and the pending cleanup marker for retry. */ });
 }
 
-function saveOfflineIdentity(tenantId: string, user: AuthUser, expiresAt: string): Promise<void> {
+function saveOfflineIdentity(tenantId: string, user: AuthUser, expiresAt: string, stillCurrent=()=>true): Promise<void> {
   const update = offlineIdentityUpdate.then(async () => {
+    if(!stillCurrent())return;
     const previous = readStoredOfflineIdentity();
     const nextScope = { tenantId, userId: offlineOwner(user) };
     const previousScopes = new Map<string, OfflineScope>();
@@ -394,17 +410,19 @@ function saveOfflineIdentity(tenantId: string, user: AuthUser, expiresAt: string
       }
     }
     deferredLogout=undefined;
+    if(!stillCurrent())return;
     try {
-      await prepareOfflineStorage(tenantId,offlineOwner(user));
+      await prepareOfflineStorage(tenantId,offlineOwner(user),stillCurrent);
     } catch {
       setGlobalOfflineBlock();
       return; // Online access remains available when the protected cache cannot be opened.
     }
+    if(!stillCurrent())return;
     try { sessionStorage.setItem(OFFLINE_SESSION_KEY, JSON.stringify({ tenantId, user, expiresAt })); } catch { /* Offline access is optional when browser storage is disabled. */ }
     offlineIdentityBlocked = false;
     try { sessionStorage.removeItem(OFFLINE_IDENTITY_BLOCKED_KEY); } catch { /* Offline access is optional when browser storage is disabled. */ }
     try {
-      localStorage.setItem(OFFLINE_ACTIVE_SCOPE_KEY, JSON.stringify(nextScope));
+      localStorage.setItem(OFFLINE_ACTIVE_SCOPE_KEY, JSON.stringify({...nextScope,expiresAt}));
       localStorage.removeItem(OFFLINE_PENDING_CLEANUP_KEY);
       localStorage.removeItem(OFFLINE_IDENTITY_BLOCKED_KEY);
       notifyOfflineScopeChange(nextScope);
@@ -446,8 +464,13 @@ function readOfflineIdentity(): { tenantId: string; user: AuthUser; expiresAt: s
     return null;
   }
   const activeScope = readActiveOfflineScope();
-  return identity && matchesOfflineScope(activeScope, { tenantId: identity.tenantId, userId: offlineOwner(identity.user) })
-    ? identity : null;
+  if(!identity)return null;
+  const scope={tenantId:identity.tenantId,userId:offlineOwner(identity.user)};
+  if(replacedSession(activeScope,scope,identity.expiresAt)){
+    forgetTabIdentity();
+    return null;
+  }
+  return matchesOfflineScope(activeScope,scope)?identity:null;
 }
 
 function readStoredOfflineIdentity(): { tenantId: string; user: AuthUser; expiresAt: string } | null {
@@ -751,7 +774,9 @@ export function App() {
     if (!currentUser || !tenantId) return;
     const identity = { tenantId, userId: offlineOwner(currentUser) };
     let checkingLiveIdentity = false;
+    let locked=false;
     const invalidateIfChanged = () => {
+      if(locked)return;
       if (sessionTransitionPendingRef.current || isSessionTransitionPending()) {
         sessionTransitionPendingRef.current = true;
         setSnapshot(null);
@@ -760,6 +785,21 @@ export function App() {
         return;
       }
       const scopeMatch = originScopeMatches(identity);
+      const replaced=replacedSession(readActiveOfflineScope(),identity,expiresAt);
+      const purged=scopeMatch===false && readPendingOfflineCleanupScopes().some(item=>item.purge&&matchesOfflineScope(item,identity));
+      if(replaced||purged){
+        // A disconnected tab cannot rely on a page reload to hide cached data.
+        locked=true;
+        forgetTabIdentity();
+        setCsrfToken('');
+        setCurrentUser(null);
+        setSnapshot(null);
+        setOfflineMode(false);
+        setPage('overview');
+        setAuthError(t(replaced?'offlineIdentityChanged':'sessionEnded'));
+        setAuthMode(replaced?'unavailable':'login');
+        return;
+      }
       if (scopeMatch === false) {
         window.location.reload();
         return;
@@ -788,19 +828,21 @@ export function App() {
       channel.onmessage = (event: MessageEvent<OfflineScopeMessage>) => {
         if (event.data?.kind !== 'scope' || event.data.sender === tabSender) return;
         invalidateIfChanged();
-        if (!sessionTransitionPendingRef.current && !matchesOfflineScope(event.data.scope, identity)) window.location.reload();
+        if (!locked && !sessionTransitionPendingRef.current && !matchesOfflineScope(event.data.scope, identity)) window.location.reload();
       };
     } catch { /* Storage and focus checks remain available. */ }
     window.addEventListener('storage', onStorage);
     window.addEventListener('focus', invalidateIfChanged);
+    window.addEventListener('pageshow',invalidateIfChanged);
     document.addEventListener('visibilitychange', onVisibility);
     return () => {
       window.removeEventListener('storage', onStorage);
       window.removeEventListener('focus', invalidateIfChanged);
+      window.removeEventListener('pageshow',invalidateIfChanged);
       document.removeEventListener('visibilitychange', onVisibility);
       channel?.close();
     };
-  }, [currentUser, tenantId]);
+  }, [currentUser, tenantId, expiresAt, t]);
   useEffect(() => () => {
     if (authTransitionTimer.current !== null) window.clearTimeout(authTransitionTimer.current);
   }, []);
@@ -1368,19 +1410,24 @@ export function App() {
     connectingRef.current = true;
     try {
       const session = await get<{ user: AuthUser; tenantId: string; csrfToken: string; expiresAt: string }>('/auth/me');
-      await saveOfflineIdentity(session.tenantId, session.user, session.expiresAt);
-      setExpiresAt(session.expiresAt);
-      setCsrfToken(session.csrfToken, session.user.generation ?? 0);
-      setCurrentUser(session.user);
-      setTenantId(session.tenantId);
-      // Stay offline until syncOfflineQueue refreshes the snapshot. Switching
-      // earlier starts a competing refresh that can mask a lost write response.
-      const sessionChanged = offlineOwner(session.user) !== (currentUser ? offlineOwner(currentUser) : undefined) || session.tenantId !== tenantId;
-      if (sessionChanged) {
+      // Check the original session before saving any response. An old request
+      // can finish after a peer has rotated or revoked the shared cookie.
+      if(!currentUser)return;
+      const identity={tenantId,userId:offlineOwner(currentUser)};
+      const stillCurrent=()=>sessionIsCurrent(expiresAt) && !offlineIdentityBlocked &&
+        !sessionTransitionPendingRef.current && originScopeMatches(identity)!==false &&
+        !replacedSession(readActiveOfflineScope(),identity,expiresAt);
+      if (!stillCurrent())return;
+      if (session.expiresAt!==expiresAt || offlineOwner(session.user)!==identity.userId || session.tenantId!==tenantId) {
         setSnapshot(null);
         window.location.reload();
         return;
       }
+      await saveOfflineIdentity(session.tenantId, session.user, session.expiresAt,stillCurrent);
+      if(!stillCurrent())return;
+      setCsrfToken(session.csrfToken, session.user.generation ?? 0);
+      setCurrentUser(session.user);
+      // Only a successful queue refresh switches back to online mode.
       connectingRef.current = false;
       await syncOfflineQueue(session.tenantId, offlineOwner(session.user));
     } catch (issue) {
@@ -1410,7 +1457,7 @@ export function App() {
     } finally {
       connectingRef.current = false;
     }
-  }, [currentUser, refresh, syncOfflineQueue, t, tenantId]);
+  }, [currentUser, expiresAt, refresh, syncOfflineQueue, t, tenantId]);
 
   useEffect(() => {
     const handleOffline = () => {

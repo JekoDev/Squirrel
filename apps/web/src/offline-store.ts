@@ -126,7 +126,7 @@ async function getKey(scope: string): Promise<OfflineKey | undefined> {
 
 // Only a verified online session may initialize a key. Queued writes cannot
 // recreate a deleted key after logout or an account switch.
-export async function prepareOfflineStorage(tenantId: string,userId: string) {
+export async function prepareOfflineStorage(tenantId: string,userId: string,stillCurrent=()=>true) {
   const scope = identityKey(tenantId,userId);
   if (await getKey(scope)) return;
   const secret = await createOfflineKey();
@@ -137,7 +137,7 @@ export async function prepareOfflineStorage(tenantId: string,userId: string) {
     const keys = tx.objectStore(KEYS);
     const existing = keys.get(scope);
     existing.onsuccess = () => {
-      if (existing.result) return;
+      if (existing.result || !stillCurrent()) return;
       // Do not shadow orphaned ciphertext with an unrelated replacement key.
       for (const name of DATA) {
         const store = tx.objectStore(name);
