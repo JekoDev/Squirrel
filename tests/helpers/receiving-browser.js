@@ -1,4 +1,5 @@
 // Runs in a disposable browser against the built UI and the real local API.
+const scenario='__SCENARIO__';
 let stage='setup';
 const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 function check(value) { if (!value) throw new Error(stage); }
@@ -500,15 +501,15 @@ async function verifySessions(password) {
 async function verify() {
   localStorage.setItem('squirrel.ui-locale.v1','en');
   const password=crypto.randomUUID();
-  if (location.search.startsWith('?mode=setup-')) {
-    const samples=location.search.endsWith('-samples');
-    const reset=location.search.startsWith('?mode=setup-reset-');
+  if (scenario.startsWith('setup-')) {
+    const samples=scenario.endsWith('-samples');
+    const reset=scenario.startsWith('setup-reset-');
     stage='wizard '+(samples?'English sample workspace':'German empty workspace');
     localStorage.setItem('squirrel.ui-locale.v1',samples?'en':'de');
     await loadUi();
     await until(()=>document.querySelector('.auth-form .auth-submit'));
     if(reset){
-      stage='one-time code '+location.search;
+      stage='one-time code '+scenario;
       const field=document.querySelector('input[name=bootstrapToken]');
       check(field.closest('label').textContent.includes(samples?'One-time setup code':'Einmaliger Einrichtungscode'));
       fill(field,'__RESET_TEST_CODE__');
@@ -536,22 +537,22 @@ async function verify() {
     check(catalog.products.length===(samples?4:0));
     check((await api('orders')).length===(samples?1:0));
     check((await api('warehouses')).length===(samples?1:0));
-    stage='dashboard figures, icons and warehouse shortcuts '+location.search;
+    stage='dashboard figures, icons and warehouse shortcuts '+scenario;
     const dashboard=await api('dashboard');
     // Connectivity can turn green before the first workspace snapshot has rendered.
-    stage='wait for dashboard snapshot '+location.search;
+    stage='wait for dashboard snapshot '+scenario;
     await until(()=>document.querySelector('.metric-grid .metric-card .metric-value')?.textContent===String(dashboard.productCount));
     const cards=[...document.querySelectorAll('.metric-grid .metric-card')];
-    stage='dashboard cards and icons '+location.search;
+    stage='dashboard cards and icons '+scenario;
     check(cards.length===8 && cards.every(card=>card.querySelector('.metric-icon[aria-hidden=true] svg')));
     const keys=['productCount','onHand','lowStockCount','openOrderCount','customerCount','pendingQualityCount','openPurchaseOrderCount','warehouseCount'];
     cards.forEach((card,index)=>{
-      stage='dashboard value and width '+keys[index]+' '+location.search;
+      stage='dashboard value and width '+keys[index]+' '+scenario;
       const expected=new Intl.NumberFormat(samples?'en-US':'de-DE').format(Number(dashboard[keys[index]]));
       check(card.querySelector('.metric-value').textContent===expected && card.scrollWidth<=card.clientWidth);
     });
     if(reset) return;
-    stage='dashboard customer label and warehouse shortcuts '+location.search;
+    stage='dashboard customer label and warehouse shortcuts '+scenario;
     check(cards[4].textContent.includes(samples?'Customers with orders':'Kunden mit Aufträgen'));
     check(document.querySelectorAll('.quick-actions .action-icon svg').length===(samples?4:0));
     if (samples) check(document.querySelector('.quick-actions').textContent.includes('Record a supplier delivery'));
@@ -598,7 +599,7 @@ async function verify() {
     }
     return;
   }
-  if(location.search==='?mode=reset' && sessionStorage.getItem('confirm-reset')){
+  if(scenario==='reset' && sessionStorage.getItem('confirm-reset')){
     stage='post-reset setup requires code';
     await loadUi();
     await until(()=>document.querySelector('.auth-form [name=bootstrapToken]'));
@@ -606,12 +607,12 @@ async function verify() {
     return;
   }
   const admin=await api('auth/bootstrap',{username:'receiver',displayName:'Receiving Test',password});
-  if (location.search==='?mode=mandatory') {
+  if (scenario==='mandatory') {
     check(admin.enrollment && !admin.csrfToken);
     return verifyMandatory(password);
   }
   csrf=admin.csrfToken;
-  if(location.search==='?mode=reset'){
+  if(scenario==='reset'){
     stage='operator-enabled reset confirmation';
     const tenant=(await api('auth/me')).tenantId;
     await openApp();
@@ -641,9 +642,9 @@ async function verify() {
     await until(()=>preview.querySelector('[role=alert]'));
     throw Error('reset rejected');
   }
-  if (location.search==='?mode=authenticator') return verifyAuthenticator(password);
-  if (location.search==='?mode=sessions') return verifySessions(password);
-  if (location.search==='?mode=employees') {
+  if (scenario==='authenticator') return verifyAuthenticator(password);
+  if (scenario==='sessions') return verifySessions(password);
+  if (scenario==='employees') {
     stage='preview employee CSV and block duplicate usernames';
     await openApp();
     Array.from(document.querySelectorAll('.nav-item')).find(item=>item.textContent.includes('Users')).click();
@@ -702,7 +703,7 @@ async function verify() {
     check((await api('users')).length===3);
     return;
   }
-  if (location.search==='?mode=picking') return verifyPick();
+  if (scenario==='picking') return verifyPick();
   const supplier=await api('suppliers',{name:'Offline Supply'});
   const order=await api('purchase-orders',{supplierId:supplier.id,warehouseId:'warehouse-main',lines:[{sku:'MOSS-001',quantity:'5'}]});
   const lot='OFFLINE-PO/01';
@@ -791,4 +792,4 @@ async function verify() {
   const moves=(await api('movements')).filter(row=>row.lotCode===lot);
   check(moves.length===2 && moves.every(row=>row.quantity==='2'));
 }
-verify().then(()=> 'passed',error=>stage+' '+error.message).then(status=>realFetch('/signal.txt?result='+encodeURIComponent(status)));
+verify().then(()=> 'passed',error=>stage+' '+error.message).then(status=>realFetch('/signal.txt?result='+encodeURIComponent(status),signalOptions));

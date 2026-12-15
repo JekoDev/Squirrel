@@ -235,10 +235,26 @@ class TraceReader {
         || /[\u0000-\u001f\u007f]/.test(sku) || /[\u0000-\u001f\u007f]/.test(searchedLotCode)) {
         throw new DomainError('INVALID_RECALL_TRACE_SELECTOR', 'SKU and lot code must be printable; SKU is limited to 48 characters and lot code to 64.', 400);
       }
-      const row = await this.first(`SELECT product.id AS product_id, product.sku, product.name AS product_name,
+      // Apply warehouse scope before returning lot metadata, including lots whose
+      // only visible evidence is a current balance or a historical movement.
+      const row = await this.first(`${this.allowedCte}
+        SELECT product.id AS product_id, product.sku, product.name AS product_name,
           product.uom, product.tracking_mode, lot.id AS lot_id, lot.lot_code, ${this.expiry} AS expiry_date
         FROM products product JOIN lots lot ON lot.tenant_id = product.tenant_id AND lot.product_id = product.id
-        WHERE product.tenant_id = ? AND product.sku = ? AND lot.lot_code = ?`, [tenantId, sku, searchedLotCode]);
+        WHERE product.tenant_id = ? AND product.sku = ? AND lot.lot_code = ?
+          AND (EXISTS (
+            SELECT 1 FROM lot_balances lb
+            JOIN locations loc ON loc.tenant_id = lb.tenant_id AND loc.id = lb.location_id
+            JOIN allowed_warehouses allowed ON allowed.id = loc.warehouse_id
+            WHERE lb.tenant_id = lot.tenant_id AND lb.product_id = product.id AND lb.lot_id = lot.id
+              AND (lb.on_hand_milli > 0 OR lb.reserved_milli > 0)
+          ) OR EXISTS (
+            SELECT 1 FROM inventory_movements m
+            LEFT JOIN locations src ON src.tenant_id = m.tenant_id AND src.id = m.source_location_id
+            LEFT JOIN locations dst ON dst.tenant_id = m.tenant_id AND dst.id = m.destination_location_id
+            WHERE m.tenant_id = lot.tenant_id AND m.product_id = product.id AND m.lot_id = lot.id
+              AND ${authorizedMovementPredicate()}
+          ))`, [JSON.stringify(warehouseIds), tenantId, sku, searchedLotCode]);
       if (!row) throw new DomainError('RECALL_TRACE_NOT_FOUND', 'No trace evidence was found in your viewable warehouses.', 404);
       productId = String(row.product_id);
       productSku = String(row.sku);

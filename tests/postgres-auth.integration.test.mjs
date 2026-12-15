@@ -2832,6 +2832,23 @@ async function verifyTraceBoundaries({app,post,admin,lead,picker,ownerPool,runti
   const absent = await traceReport(app,lead,{sku:'TRACE-B',lotCode:'ABSENT'},404);
   const hidden = await traceReport(app,lead,{sku:'TRACE-B',lotCode:'TEST'},404);
   assert.equal(absent.message,hidden.message);
+  // A hidden lot must already be absent in the first metadata result, even if a
+  // later event or balance filter would have returned the same public error.
+  const lotResults=[];
+  const scopedReader=new PostgresRecallTraceRepository({
+    async connect(){
+      const client=await runtimePool.connect();
+      return {release:err=>client.release(err),async query(sql,values){
+        const result=await client.query(sql,values);
+        if(sql.includes('AS lot_id') && sql.includes('lot.lot_code ='))lotResults.push(result.rows.length);
+        return result;
+      }};
+    },
+  });
+  const westLot={sku:'TRACE-B',lotCode:'TEST'};
+  await assert.rejects(scopedReader.getTrace(tenantId,['east'],westLot),{code:'RECALL_TRACE_NOT_FOUND'});
+  assert.equal((await scopedReader.getTrace(tenantId,['west'],westLot)).product.sku,'TRACE-B');
+  assert.deepEqual(lotResults,[0,1]);
   const product = await catalog.createProduct(context,{...item,sku:'TRACE-PRECISION',trackingMode:'lot'});
   const query = {sku:product.sku,lotCode:'PRECISE'};
   await ownerPool.query(`INSERT INTO public.lots (tenant_id,id,product_id,lot_code,created_at)

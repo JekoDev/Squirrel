@@ -71,11 +71,17 @@ test('Chrome verifies first-run sample choices, CSV onboarding, authenticator se
     await writeFile(join(webRoot,'check.html'),html.replace(entry,'/check.js'));
     await writeFile(join(webRoot,'signal.txt'),'ok');
     const receiving = await readFile(new URL('./helpers/receiving-browser.js',import.meta.url),'utf8');
-    await writeFile(join(webRoot,'receiving.html'),html.replace(entry,'/receiving.js'));
+    // The test runner chooses the scenario. Serve only its driver. Keep the one-run
+    // signal value in the Chrome fragment across reloads, outside HTTP request URLs.
+    const driverGuard=`
+      const runKey=location.hash.slice(1);
+      if(!/^[a-f0-9]{64}$/.test(runKey))throw Error('Missing test run');
+      const signalOptions={headers:{'x-test-run':runKey},cache:'no-store'};
+    `;
     for (const mode of ['recovery','setup-empty','setup-samples','setup-reset-empty','setup-reset-samples','mandatory','authenticator','sessions','employees','reset','receiving','picking','tabs','generation','revoke','expiry']) {
       const dbPath=join(dir,mode+'.sqlite');
       const recoveryPassword=mode==='recovery'?randomBytes(24).toString('hex'):'';
-      await writeFile(join(webRoot,'check.js'),script.replaceAll('__ENTRY__',entry).replace('__TEST_PASSWORD__',recoveryPassword));
+      const runKey=randomBytes(32).toString('hex');
       let maintenance;
       const savedEnv={...process.env};
       if(['employees','reset','recovery'].includes(mode)){
@@ -105,7 +111,9 @@ test('Chrome verifies first-run sample choices, CSV onboarding, authenticator se
         const receipt=await sqliteTransaction(db,()=>issueSqliteSetup(db,{tenantId,generation:1,dir}));
         resetCode=JSON.parse(await readFile(receipt.file,'utf8')).code;
       }
-      await writeFile(join(webRoot,'receiving.js'),receiving.replace('__ENTRY__',entry).replace('__RESET_TEST_CODE__',resetCode));
+      const driver=['tabs','generation','recovery','revoke','expiry'].includes(mode)?script:receiving;
+      await writeFile(join(webRoot,'check.js'),driverGuard+driver.replaceAll('__ENTRY__',entry)
+        .replace('__SCENARIO__',mode).replace('__TEST_PASSWORD__',recoveryPassword).replace('__RESET_TEST_CODE__',resetCode));
       const {promise,resolve,reject}=Promise.withResolvers();
       const trace=[];
       const countScopes=[];
@@ -114,8 +122,18 @@ test('Chrome verifies first-run sample choices, CSV onboarding, authenticator se
       app.addHook('preHandler',async request=>{
         if(request.url==='/api/v1/counts') countScopes.push([request.headers['x-squirrel-generation'],request.body.countedQuantity]);
       });
-      app.addHook('onRequest',async request=>{
+      let actionUsed=false;
+      app.addHook('onRequest',async (request,reply)=>{
         trace.push(request.url.split('?')[0]);
+        if(!request.url.startsWith('/signal.txt?'))return;
+        if(request.method!=='GET'||request.headers['x-test-run']!==runKey)return reply.code(403).send();
+        if(request.url.startsWith('/signal.txt?result=')){
+          resolve(decodeURIComponent(request.url.split('=')[1]));
+          return;
+        }
+        const action={recovery:'restore',generation:'advance',expiry:'shorten',revoke:'revoke'}[mode];
+        if(!action||actionUsed||request.url!=='/signal.txt?'+action)return reply.code(403).send();
+        actionUsed=true;
         if(mode==='recovery' && request.url==='/signal.txt?restore' && !recovered){
           recovered=true;
           try{
@@ -132,12 +150,13 @@ test('Chrome verifies first-run sample choices, CSV onboarding, authenticator se
         if (request.url==='/signal.txt?revoke') {
           db.prepare('UPDATE auth_sessions SET revoked_at=?').run(new Date().toISOString());
         }
-        if (request.url.startsWith('/signal.txt?result=')) resolve(decodeURIComponent(request.url.split('=')[1]));
       });
       const timeout=setTimeout(()=>reject(new Error('Session browser test timeout: '+mode)),45000);
       try {
         const origin=await app.listen({host:'127.0.0.1',port:0});
-        await runChrome(join(dir,'profile-'+mode),origin+(mode.startsWith('setup-') || ['mandatory','authenticator','sessions','employees','reset','receiving','picking'].includes(mode) ? '/receiving.html?mode='+mode : '/check.html?mode='+mode),promise,reject);
+        assert.equal((await app.inject('/signal.txt?result=passed')).statusCode,403);
+        assert.equal((await app.inject('/signal.txt?restore')).statusCode,403);
+        await runChrome(join(dir,'profile-'+mode),origin+'/check.html#'+runKey,promise,reject);
         if(mode==='reset'){
           assert.equal(db.prepare('SELECT count(*) n FROM user_accounts').get().n,0);
           assert.equal(db.prepare('SELECT generation FROM pending_reset_setup').get().generation,1);
