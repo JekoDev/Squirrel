@@ -180,22 +180,16 @@ jobs:
         run: |
           set -eu
           test ! -e .env.squirrel-wizard
-          node scripts/test-server-wizard-compose.mjs
-          node scripts/setup-server.mjs --online squirrel.localhost
           online() {
             docker compose -p squirrel-wizard --env-file .env.squirrel-wizard --env-file .env.squirrel-online -f compose.postgres.yaml -f compose.online.yaml "$@"
           }
           trap 'online down --volumes' EXIT
+          node scripts/test-server-wizard-compose.mjs
           echo 'Checking optional model service configuration and API isolation'
           online --profile gemma config --quiet
           api_id=$(online ps -q api)
           bindings=$(docker inspect --format '{{len .HostConfig.PortBindings}}' "$api_id")
           test "$bindings" = 0
-          echo 'Waiting for Caddy test CA'
-          for attempt in $(seq 1 30); do
-            online exec -T edge test -s /data/caddy/pki/authorities/local/root.crt && break
-            sleep 1
-          done
           online exec -T edge cat /data/caddy/pki/authorities/local/root.crt > "$RUNNER_TEMP/squirrel-ca.crt"
           web() {
             curl --resolve squirrel.localhost:443:127.0.0.1 --cacert "$RUNNER_TEMP/squirrel-ca.crt" --silent --show-error --retry 5 --retry-connrefused "$@"

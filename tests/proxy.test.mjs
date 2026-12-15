@@ -1,10 +1,11 @@
+import {loopbackHttps,verifyQrHttps} from './helpers/qr-https.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { request as upstream } from 'node:http';
-import { createServer, request } from 'node:https';
+import { createServer } from 'node:https';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -132,23 +133,14 @@ test('local HTTPS reverse proxy overwrites client headers and preserves Secure c
   edge.listen(0,'127.0.0.1');
   await once(edge,'listening');
   cleanup.push(()=>new Promise(resolve=>edge.close(resolve)));
-  const send=(path,body,headers={})=>new Promise((resolve,reject)=>{
-    const client=request({host:'127.0.0.1',port:edge.address().port,servername:host,ca:cert,path,
-      method:'POST',agent:false,signal:AbortSignal.timeout(8000),headers:{host,origin,'content-type':'application/json',...headers}},
-      async res=>{
-        let text='';
-        for await(const part of res) text+=part;
-        resolve({status:res.statusCode,headers:res.headers,text});
-      });
-    client.on('error',reject);
-    client.end(JSON.stringify(body));
-  });
+  const send=loopbackHttps(host,edge.address().port,cert);
   const signed=await send(login,credentials,{'x-forwarded-proto':'http'});
   assert.equal(signed.status,200);
   const session=signed.headers['set-cookie'][0];
   assert.match(session,/; Secure/);
   assert.match(session,/; HttpOnly/);
   const cookie=session.split(';')[0];
+  await verifyQrHttps(send,'demo-leafypaw',signed);
   const logout='/api/v1/auth/logout';
   assert.equal((await send(logout,{},{cookie})).status,403);
   const result=await send(logout,{},{cookie,'x-csrf-token':JSON.parse(signed.text).csrfToken});

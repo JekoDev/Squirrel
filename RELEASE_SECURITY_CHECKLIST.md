@@ -128,6 +128,8 @@ The GitHub alert inventory on main at `c48e745` contained 10 high and 6 medium C
 | 40 | The [browser test runner](tests/offline-browser.test.mjs) uses loopback, a fresh per-run secret and one transition per scenario. The signal and trace counts are now bounded. |
 | 26–28, 42–43 | The [replica](tests/helpers/postgres-api-process.mjs), [proxy](tests/proxy.test.mjs) and [relay](tests/helpers/workflow-relay.mjs) tests use temporary inputs with local endpoints. Replica setup and login now reject redirects. Keep fixtures disposable and never run with production credentials. |
 
+The [QR browser check](scripts/check-qr-login.mjs) on 2026-12-15 confirmed that cancellation and successful login removed the pairing cookie in isolated Chrome contexts. The [local TLS proxy](tests/proxy.test.mjs) exercised secure cookie replacement, a stale cancellation, approval, a separate desktop session, replay rejection and logout. The [Compose test](scripts/test-server-wizard-compose.mjs) runs the same [HTTPS assertions](tests/helpers/qr-https.mjs) after switching the disposable PostgreSQL installation to Caddy. Device and deployment acceptance remains open.
+
 ## Required evidence to close the gate
 
 On 2026-12-13, `node scripts/test-postgres-local.mjs --full` ran 308 tests with PostgreSQL 16.16 on Windows. 307 passed, zero failed, and the file symlink test skipped due to OS permissions. The live test used a separate non-superuser runtime role with no RLS bypass. It exercised migration replay, scoped catalog and identity operations, denied cross-tenant access, concurrent warehouse permission changes, audit/outbox and immutable movement evidence. The server stopped after testing. End-to-end PostgreSQL API and worker verification is still pending.

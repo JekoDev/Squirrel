@@ -646,15 +646,27 @@ export function registerAuth(
 
   const qr = new QrLogins();
   const qrId = { type: 'string', pattern: '^[A-Za-z0-9_-]{43}$', maxLength: 43 };
-  const qrCookie = 'squirrel_qr';
+  // Delayed cancellation must never clear a newer pairing in the same browser.
+  const qrCookie = (id:string) => 'squirrel_qr_'+createHash('sha256').update(id).digest('hex').slice(0,32);
+  function setPairingCookie(request:FastifyRequest,reply:FastifyReply,name:string,value:string){
+    const secure = options.secureCookies || request.protocol === 'https' ? '; Secure' : '';
+    reply.header('Set-Cookie',name+'='+value+'; HttpOnly; SameSite=Strict; Path=/api/v1/auth/qr; Max-Age='+(value?'90':'0')+secure);
+  }
   app.post<{Body:{tenantId:string}}>('/api/v1/auth/qr/start', {
     schema: { body: { type:'object', additionalProperties:false, required:['tenantId'],
       properties:{tenantId:{type:'string',pattern:TENANT_ID_PATTERN,maxLength:80}} } },
   }, async (request,reply) => {
+    const previous = new Map<string,string>();
+    for(const part of request.headers.cookie?.split(';')??[]){
+      const match=/^(squirrel_qr_[a-f0-9]{32})=([A-Za-z0-9_-]{43})$/.exec(part.trim());
+      if(!match)continue;
+      if(previous.has(match[1]!)||previous.size>=8)return qrUnavailable();
+      previous.set(match[1]!,match[2]!);
+    }
     const {secret,...data} = qr.start(request.body.tenantId,request.squirrelClientAddress,
-      clientLabel(request.headers['user-agent']),readCookie(request.headers.cookie,qrCookie));
-    const secure = options.secureCookies || request.protocol === 'https' ? '; Secure' : '';
-    reply.header('Set-Cookie',qrCookie+'='+secret+'; HttpOnly; SameSite=Strict; Path=/api/v1/auth/qr; Max-Age=90'+secure);
+      clientLabel(request.headers['user-agent']),[...previous.values()]);
+    for(const name of previous.keys())setPairingCookie(request,reply,name,'');
+    setPairingCookie(request,reply,qrCookie(data.id),secret);
     return data;
   });
   app.post<{Body:{id:string}}>('/api/v1/auth/qr/inspect', {
@@ -674,8 +686,12 @@ export function registerAuth(
       properties:{id:qrId,action:{type:'string',enum:['poll','cancel','finish']}}}},
   }, async (request,reply) => {
     const {id,action} = request.body;
-    const entry = qr.desktop(id,readCookie(request.headers.cookie,qrCookie),action);
-    if (action === 'cancel') return {status:'cancelled'};
+    const name=qrCookie(id);
+    const entry = qr.desktop(id,readCookie(request.headers.cookie,name),action);
+    if (action === 'cancel') {
+      setPairingCookie(request,reply,name,'');
+      return {status:'cancelled'};
+    }
     const source = entry.approval;
     if (action === 'poll') return source ? {status:'approved',username:source.username} : {status:'pending'};
     if (!source) return qrUnavailable();
@@ -686,7 +702,7 @@ export function registerAuth(
       if (!sessions.some(s => s.id === source.sessionId && Date.parse(s.expiresAt) > Date.now())
           || entry.expires <= Date.now()) return qrUnavailable();
       return createSession(tx,current,'auth.qr_login',request.headers['user-agent']);
-    });
+    }).finally(()=>setPairingCookie(request,reply,name,''));
     setSessionCookie(request,reply,created.token,options.secureCookies === true);
     return created.result;
   });

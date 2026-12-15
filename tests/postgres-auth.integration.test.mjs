@@ -875,7 +875,8 @@ test('PostgreSQL auth adapter enforces tenant RLS with a least-privilege runtime
       const password = randomUUID();
       const post = (url, payload, headers = {}) => app.inject({ method: 'POST', url, payload, headers });
       const session = response => ({
-        cookie: response.headers['set-cookie'].split(';')[0], 'x-csrf-token': response.json().csrfToken,
+        cookie: [response.headers['set-cookie']].flat().find(value=>value.startsWith('squirrel_session=')).split(';')[0],
+        'x-csrf-token': response.json().csrfToken,
       });
       const setup = await post('/api/v1/auth/bootstrap', { username: 'admin', displayName: 'Admin', password });
       assert.equal(setup.statusCode, 201);
@@ -908,6 +909,7 @@ test('PostgreSQL auth adapter enforces tenant RLS with a least-privilege runtime
       const finish=await desktopPair(picker);
       const qrSigned=await finish();
       assert.equal(qrSigned.statusCode,200);
+      assert.ok(qrSigned.headers['set-cookie'].some(value=>/^squirrel_qr_[a-f0-9]{32}=; .*Max-Age=0/.test(value)));
       assert.equal(qrSigned.json().user.id,pickerId);
       assert.equal(qrSigned.json().user.role,'operator');
       assert.equal((await finish()).statusCode,410);

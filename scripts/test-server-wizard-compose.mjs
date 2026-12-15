@@ -5,6 +5,8 @@ import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { parseEnv } from 'node:util';
 import { resolve } from 'node:path';
+import {setTimeout as delay} from 'node:timers/promises';
+import {loopbackHttps,verifyQrHttps} from '../tests/helpers/qr-https.mjs';
 
 // Only run on the fresh, disposable Linux runner. Keep credentials out of logs.
 const root=resolve(import.meta.dirname,'..');
@@ -93,3 +95,28 @@ try{
 }finally{
   rmSync(dir,{recursive:true,force:true});
 }
+
+// Keep the generated test password inside this process while switching to the
+// online stack. Only trust this disposable Caddy instance for these requests.
+const domain='squirrel.localhost';
+execFileSync(process.execPath,['scripts/setup-server.mjs','--online',domain],{cwd:root,stdio:'inherit'});
+const online=[...base,'--env-file',resolve(root,'.env.squirrel-online'),'-f','compose.online.yaml'];
+let ca;
+for(let attempt=0;attempt<30;attempt++){
+  try{
+    ca=docker([...online,'exec','-T','edge','cat','/data/caddy/pki/authorities/local/root.crt'],
+      {stdio:['ignore','pipe','ignore'],timeout:5000});
+    if(ca.length)break;
+  }catch{ /* Caddy creates the local CA during startup. */ }
+  await delay(1000);
+}
+assert.ok(ca?.length,'Missing disposable HTTPS certificate');
+const send=loopbackHttps(domain,443,ca);
+const signed=await send('/api/v1/auth/login',credentials);
+assert.equal(signed.status,200);
+await verifyQrHttps(send,'main',signed);
+const signedOut=await send('/api/v1/auth/logout',{},{
+  cookie:signed.headers['set-cookie'][0].split(';')[0],'x-csrf-token':JSON.parse(signed.text).csrfToken,
+});
+assert.equal(signedOut.status,200);
+console.log('Verified QR pairing over Caddy HTTPS, secure cookie replacement, independent sessions, replay rejection and logout.');

@@ -17,7 +17,7 @@ export class QrLogins {
   private readonly starts = new Map<string, { until: number; count: number }>();
   constructor(private readonly now = Date.now) {}
 
-  start(tenant: string, address: string, client: string | null, oldSecret?: string) {
+  start(tenant: string, address: string, client: string | null, oldSecrets: string[] = []) {
     const now = this.now();
     for (const [k,v] of this.pending) if (v.expires <= now) this.pending.delete(k);
     for (const [k,v] of this.starts) if (v.until <= now) this.starts.delete(k);
@@ -26,9 +26,9 @@ export class QrLogins {
     if (++bucket.count > 30 || this.pending.size >= 2048 || this.starts.size >= 4096)
       throw new DomainError('QR_LIMIT', 'Please try again later.', 429);
     this.starts.set(network, bucket);
-    if (oldSecret) {
-      const previous = digest(oldSecret);
-      for (const [k,v] of this.pending) if (v.binding === previous) this.pending.delete(k);
+    if (oldSecrets.length) {
+      const previous = new Set(oldSecrets.map(digest));
+      for (const [k,v] of this.pending) if (previous.has(v.binding)) this.pending.delete(k);
     }
     const id = randomBytes(32).toString('base64url');
     const secret = randomBytes(32).toString('base64url');

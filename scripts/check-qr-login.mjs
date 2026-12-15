@@ -21,11 +21,20 @@ try {
   const desktop=await browser.newPage({locale:'en-US'});
   for(const page of [desktop,mobile]) page.setDefaultTimeout(9000);
   await desktop.goto(origin);
+  const bindings=async()=> (await desktop.context().cookies()).filter(c=>c.name.startsWith('squirrel_qr_'));
   await desktop.locator('.qr-start').click();
+  await desktop.locator('.qr-login svg').waitFor();
+  const [first]=await bindings();
+  assert.ok(first.httpOnly && first.sameSite==='Strict' && first.path==='/api/v1/auth/qr');
+  const cancellation=desktop.waitForResponse(r=>r.url().endsWith('/auth/qr/desktop')&&r.request().postDataJSON().action==='cancel');
   await desktop.locator('.qr-close').click();
+  assert.equal((await cancellation).status(),200);
+  assert.equal((await bindings()).length,0);
   await desktop.locator('.auth-submit').waitFor();
   await desktop.locator('.qr-start').click();
   const image=await desktop.locator('.qr-login svg').screenshot({animations:'disabled'});
+  const [second]=await bindings();
+  assert.notEqual(first.name,second.name);
   assert.ok(image.readUInt32BE(16)>=200);
   const url=execFileSync(process.env.PYTHON || 'python',['-c',
     'from PIL import Image; import sys,io,zxingcpp; print(zxingcpp.read_barcode(Image.open(io.BytesIO(sys.stdin.buffer.read()))).text)'],
@@ -47,6 +56,7 @@ try {
   assert.equal((await desktop.request.get(origin+'/api/v1/auth/me')).status(),401);
   await accept.click();
   await desktop.locator('.connection-connected').waitFor();
+  assert.equal((await bindings()).length,0);
   const me=await desktop.request.get(origin+'/api/v1/auth/me');
   assert.equal((await me.json()).user.username,'hazel');
   await mobile.locator('.qr-close').tap();
