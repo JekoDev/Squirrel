@@ -117,6 +117,10 @@ export function registerAgentTools(app:FastifyInstance,deps:Dependencies){
     calls.set(key,[...times,Date.now()]);
   }
   const owned=(entry:Pending,a:AuthPrincipal)=>entry.actor.tenantId===a.tenantId && entry.actor.id===a.id;
+  async function liveSessions(actor:AuthPrincipal){
+    const sessions=await deps.auth.transaction(actor.tenantId,tx=>tx.activeSessions(actor.id,new Date().toISOString()));
+    return new Set(sessions.filter(s=>Date.parse(s.expiresAt)>Date.now()).map(s=>s.id));
+  }
   const timer=setInterval(cleanup,30000);
   timer.unref();
   app.addHook('onClose',async()=>{clearInterval(timer);pending.clear();calls.clear();});
@@ -172,7 +176,17 @@ export function registerAgentTools(app:FastifyInstance,deps:Dependencies){
     const actor=principalFor(request);
     limit(actor);
     await deps.access.requireAllWarehouseAccess(actor,'edit');
-    return [...pending.values()].filter(p=>owned(p,actor)).map(p=>describe(p,actor));
+    const entries=[...pending.values()].filter(p=>owned(p,actor));
+    if(!entries.length)return [];
+    const active=await liveSessions(actor);
+    if(!active.has(actor.sessionId))throw unavailable();
+    return entries.filter(p=>{
+      if(p.status==='awaiting_confirmation' && (!active.has(p.actor.sessionId)||p.actor.role!==actor.role)){
+        pending.delete(p.requestId);
+        return false;
+      }
+      return pending.has(p.requestId)&&p.expires>Date.now();
+    }).map(p=>describe(p,actor));
   });
   app.post<{Body:Decision}>('/api/v1/agent/decide',{schema:{body:decision},validatorCompiler,bodyLimit:1024},async request=>{
     const actor=principalFor(request);
@@ -182,9 +196,8 @@ export function registerAgentTools(app:FastifyInstance,deps:Dependencies){
     if(!entry || !owned(entry,actor) || entry.digest!==digest)throw unavailable();
     if(entry.actor.sessionId===actor.sessionId || entry.actor.role!==actor.role)throw forbidden();
     await deps.access.requireAllWarehouseAccess(actor,'edit');
-    const sessions=await deps.auth.transaction(actor.tenantId,tx=>tx.activeSessions(actor.id,new Date().toISOString()));
-    const active=(id:string)=>sessions.some(s=>s.id===id && Date.parse(s.expiresAt)>Date.now());
-    if(!active(actor.sessionId)||!active(entry.actor.sessionId)||entry.expires<=Date.now()||entry.status!=='awaiting_confirmation')throw unavailable();
+    const active=await liveSessions(actor);
+    if(!active.has(actor.sessionId)||!active.has(entry.actor.sessionId)||!pending.has(requestId)||entry.expires<=Date.now()||entry.status!=='awaiting_confirmation')throw unavailable();
     if(decision==='reject'){entry.status='rejected';return describe(entry,actor);}
     entry.status='processing';
     try {

@@ -161,4 +161,7 @@ test('agent preview binds the draft to its user, distinct live session and a sin
   const revoked=ok(await invoke('product.propose_update',{sku:'DEMO-094',name:'Revoked'}));
   assert.ok((await send('POST','auth/logout',agent,{})).statusCode<300);
   assert.equal((await decide(revoked)).statusCode,409);
+  const remaining=ok(await get('agent/reviews',reviewer));
+  assert.ok(!remaining.some(r=>r.requestId===revoked.requestId));
+  assert.ok(remaining.some(r=>r.requestId===draft.requestId&&r.status==='completed'));
 });

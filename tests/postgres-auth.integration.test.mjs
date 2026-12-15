@@ -995,6 +995,7 @@ test('PostgreSQL auth adapter enforces tenant RLS with a least-privilege runtime
       await verifyOrderCreation({ procurement, app, leadId, pickerId, ownerPool, runtimePool, catalog, actorId: setup.json().user.id, apiProduct, customer, post, lead, picker, admin });
       await verifyOrderDrafts({app,post,admin,customer,runtime,queue:workflowQueue,submissions});
       await verifyTenantProvisioning({app,post,session,admin,actorId:setup.json().user.id,lead,leadId,runtimePool,ownerPool,registry,grantSql});
+      await verifyAgentApprovals({admin,lead,agent:await login('admin'),ownerPool,actorId:setup.json().user.id});
       const request = await post('/api/v1/warehouse-access-requests', east, picker);
       assert.equal(request.statusCode, 201);
       const decision = await post('/api/v1/warehouse-access-requests/' + request.json().id + '/decision', { decision: 'approved' }, lead);
@@ -2047,6 +2048,61 @@ async function verifyProcurement({ app,post,ownerPool,runtimePool,context,lead,p
   await verifyStockReads({app,post,catalog,runtimePool,context,admin,lead,picker,receiving,headers,saveOffers,offer,supplierId,get});
 }
 
+async function configuredAgentServer(tenantId){
+  const {buildConfiguredServer}=await import('../apps/api/src/server.ts');
+  const config={SQUIRREL_DB_DRIVER:'postgres',SQUIRREL_TENANT_ID:tenantId,SQUIRREL_RUNTIME_DATABASE_URL:runtimeUrl};
+  const previous=Object.keys(config).map(key=>[key,process.env[key]]);
+  try {
+    Object.assign(process.env,config);
+    return await buildConfiguredServer({logger:false});
+  } finally {
+    for (const [key,value] of previous) {
+      if (value===undefined) delete process.env[key];
+      else process.env[key]=value;
+    }
+  }
+}
+
+async function verifyAgentApprovals({admin,lead,agent,ownerPool,actorId}){
+  const server=await configuredAgentServer('api-test');
+  const post=(path,payload,headers)=>server.inject({method:'POST',url:'/api/v1/'+path,payload,headers});
+  const ok=r=>{assert.equal(r.statusCode,200,r.body);return r.json();};
+  const propose=(tool,args,headers=agent)=>post('agent/invoke',{version:1,tool,arguments:args},headers);
+  const decide=({requestId,digest},headers=admin)=>post('agent/decide',{requestId,digest,decision:'approve'},headers);
+  const reviews=async()=>ok(await server.inject({url:'/api/v1/agent/reviews',headers:admin}));
+  const sku='PG-AGENT-01',fields={sku,name:'Pine tray',category:'Propagation',uom:'pcs',reorderPoint:'4'};
+  try {
+    assert.equal((await propose('product.propose_create',fields,lead)).statusCode,403);
+    const draft=ok(await propose('product.propose_create',fields));
+    assert.equal(draft.canDecide,false);
+    assert.equal((await reviews()).find(r=>r.requestId===draft.requestId).canDecide,true);
+    assert.equal((await decide(draft,agent)).statusCode,403);
+    assert.equal((await decide({...draft,digest:'0'.repeat(64)})).statusCode,409);
+    const results=await Promise.all([decide(draft),decide(draft)]);
+    assert.deepEqual(results.map(r=>r.statusCode).sort(),[200,409],results.map(r=>r.body).join(' '));
+    assert.equal(ok(results.find(r=>r.statusCode===200)).receipt.sku,sku);
+    const edit=ok(await propose('product.propose_update',{sku,name:'Stale'}));
+    const barcode=ok(await propose('product.propose_internal_barcode',{sku}));
+    assert.equal(ok(await decide(barcode)).receipt.version,2);
+    assert.equal((await decide(edit)).statusCode,409);
+    const revoked=ok(await propose('product.propose_update',{sku,name:'Revoked'}));
+    ok(await post('auth/logout',{},agent));
+    assert.equal((await decide(revoked)).statusCode,409);
+    const remaining=await reviews();
+    assert.ok(!remaining.some(r=>r.requestId===revoked.requestId));
+    assert.ok(remaining.some(r=>r.requestId===barcode.requestId&&r.status==='completed'));
+    const audit=await ownerPool.query(`SELECT details_json::jsonb->'agentApproval' AS approval
+      FROM public.audit_log WHERE tenant_id='api-test' AND actor_id=$1
+      AND details_json::jsonb->'agentApproval' IS NOT NULL`,[actorId]);
+    assert.equal(audit.rows.length,2);
+    for(const approved of [draft,barcode]){
+      const event=audit.rows.find(row=>row.approval.requestId===approved.requestId);
+      assert.equal(event.approval.digest,approved.digest);
+      assert.equal(event.approval.tool,approved.tool);
+    }
+  } finally { await server.close(); }
+}
+
 async function verifyStockReads({app,post,catalog,runtimePool,context,admin,lead,picker,receiving,headers,saveOffers,offer,supplierId,get}) {
   const tracked = await catalog.createProduct(context,{sku:'DASH-PO',name:'Dashboard stock',category:'Tests',
     uom:'pcs',reorderPoint:'6',safetyStock:'1',maxStock:'12'});
@@ -2115,19 +2171,7 @@ async function verifyStockReads({app,post,catalog,runtimePool,context,admin,lead
   assert.equal(received.lots[0].available,'0');
   // The interleaved-auth fixture registers only selected routes. Exercise Brain
   // through the production composition with the two live warehouse sessions.
-  const {buildConfiguredServer}=await import('../apps/api/src/server.ts');
-  const config={SQUIRREL_DB_DRIVER:'postgres',SQUIRREL_TENANT_ID:context.tenantId,SQUIRREL_RUNTIME_DATABASE_URL:runtimeUrl};
-  const previous=Object.keys(config).map(key=>[key,process.env[key]]);
-  let server;
-  try {
-    Object.assign(process.env,config);
-    server=await buildConfiguredServer({logger:false});
-  } finally {
-    for (const [key,value] of previous) {
-      if (value===undefined) delete process.env[key];
-      else process.env[key]=value;
-    }
-  }
+  const server=await configuredAgentServer(context.tenantId);
   const stockAnswer=async actor=>{
     const r=await server.inject({method:'POST',url:'/api/v1/brain/assist',headers:actor,
       payload:{message:'Stock SKU DASH-PO',locale:'en',localOnly:true}});

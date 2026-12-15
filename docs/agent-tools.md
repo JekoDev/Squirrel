@@ -4,7 +4,7 @@ The [HTTP API](api.md) provides six tools without a model or external provider. 
 
 ## In Squirrel freigeben
 
-1. Lass die Sitzung des Clients angemeldet. Ein Entwurf allein ändert keine Stammdaten.
+1. Lass die Sitzung des Clients angemeldet. Ein Entwurf allein ändert keine Stammdaten. Meldest du den Client ab oder widerrufst seine Sitzung, verschwinden offene Entwürfe beim nächsten Laden der Liste. Bereits gespeicherte Änderungen bleiben erhalten.
 2. Melde dich separat im Browser mit demselben Konto an. Öffne **Stammdaten → Agentenentwürfe prüfen**.
 3. Vergleiche die ersten acht Zeichen der Anfrage-ID, SKU und Werte mit deinem Auftrag. Wähle **Ablehnen** oder **Freigeben und speichern**. Nach fünf Minuten verfällt der Entwurf.
 4. Bei einer zwischenzeitlichen Änderung lade den Artikel neu und erstelle einen neuen Entwurf. Nach einer unterbrochenen Verbindung prüfe zuerst den Bestand der Stammdaten.
