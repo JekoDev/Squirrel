@@ -36,6 +36,12 @@ For an immediate update, set `SQUIRREL_IMMEDIATE_UPGRADE=1`. Both versions (1000
 
 Both modes stop the upgraded client, expire its server session in the temporary SQLite database, then reopen the app. The test checks that the server receives a session cookie, rejects it with HTTP 401, and that the user can sign in again and sign out. No cookie values are logged.
 
+### Check camera consent and release
+
+Use the same disposable emulator and web build as above. Start the emulator with `-camera-back emulated -camera-front none` and set `ANDROID_AVD_HOME` to the directory containing `SquirrelSwitch.avd`. Set `SQUIRREL_CAMERA_TEST=1` for `python apps/android/test/upgrade.py`. This mode installs only the current test build. It checks the virtual camera configuration before running. Leave `SQUIRREL_SCANNER_ONLY` unset to cover both apps.
+
+The test opens the camera from Inventory in the main app and from the product field in Scanner. It declines the app prompt, declines Android permission, grants access and checks the active camera client through Android's camera service. Closing the scanner or going Home must release the camera. Backgrounding a pending app prompt must cancel it. A new scan needs explicit consent even with Android permission. The test does not submit a count. Printed labels, focus, lighting and hardware-specific behavior still require a physical device.
+
 ## Release gate R25
 
 The 2026-12-15 preview check used a clean Android 17 emulator (API 37, WebView 145.0.7632.218). Both APKs installed separately. A temporary HTTPS server presented a self-signed certificate for its loopback address. Both WebViews refused the handshake and returned to server selection with an error message. The main app showed English and the scanner showed German. The scanner remembered its address after reopening. The test service received no HTTP request. This check covers the error path only.

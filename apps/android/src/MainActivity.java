@@ -20,6 +20,10 @@ public final class MainActivity extends Activity {
     private WebView browser;
     private ServerOrigin server;
     private PermissionRequest pending;
+    private AlertDialog cameraDialog;
+    private int cameraRequestCode;
+    private int nextCameraCode = 1;
+    private boolean cameraApproved;
     private boolean foreground;
     private boolean switching;
 
@@ -137,11 +141,21 @@ public final class MainActivity extends Activity {
         WebSettings settings = browser.getSettings();
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(false);
+        settings.setGeolocationEnabled(false);
+        settings.setJavaScriptCanOpenWindowsAutomatically(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(browser,false);
         browser.setWebViewClient(new WebViewClient() {
+            @Override public void onPageStarted(WebView v,String url,android.graphics.Bitmap icon) {
+                if (browser != v) return;
+                resolve(pending,false);
+                if (!origin.allows(url)) {
+                    v.stopLoading();
+                    v.post(() -> { if (browser == v) choose(true); });
+                }
+            }
             public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r) {
                 return !origin.allows(r.getUrl().toString());
             }
@@ -160,24 +174,30 @@ public final class MainActivity extends Activity {
         browser.setWebChromeClient(new WebChromeClient() {
             public void onPermissionRequest(PermissionRequest request) {
                 String[] types = request.getResources();
-                if (server != origin || pending != null || !foreground || !origin.allows(request.getOrigin().toString())
+                if (server != origin || pending != null || !foreground || browser == null
+                        || !origin.allows(browser.getUrl()) || !origin.allows(request.getOrigin().toString())
                         || types.length != 1 || !PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(types[0])) {
                     request.deny();
                     return;
                 }
                 pending = request;
-                new AlertDialog.Builder(MainActivity.this).setTitle(origin.url).setMessage(R.string.camera)
+                cameraDialog = new AlertDialog.Builder(MainActivity.this).setTitle(origin.url).setMessage(R.string.camera)
                     .setNegativeButton(android.R.string.cancel,(d,w) -> resolve(request,false))
                     .setOnCancelListener(d -> resolve(request,false))
                     .setPositiveButton(R.string.allow,(d,w) -> {
                         if (pending != request) return;
-                        if (checkSelfPermission(android.Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
+                        if (!foreground || server != origin) resolve(request,false);
+                        else if (checkSelfPermission(android.Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
                             resolve(request,true);
-                        else requestPermissions(new String[]{android.Manifest.permission.CAMERA},1);
+                        else {
+                            cameraRequestCode = nextCameraCode++;
+                            if (nextCameraCode > 65535) nextCameraCode = 1;
+                            requestPermissions(new String[]{android.Manifest.permission.CAMERA},cameraRequestCode);
+                        }
                     }).show();
             }
             public void onPermissionRequestCanceled(PermissionRequest request) {
-                if (pending == request) pending = null;
+                if (pending == request) clearCameraRequest();
             }
         });
         root.addView(browser,-1,0);
@@ -185,17 +205,38 @@ public final class MainActivity extends Activity {
         browser.loadUrl(origin.url + getString(R.string.start_path));
     }
 
+    private void clearCameraRequest() {
+        pending = null;
+        cameraRequestCode = 0;
+        cameraApproved = false;
+        if (cameraDialog != null) {
+            cameraDialog.dismiss();
+            cameraDialog = null;
+        }
+    }
+
     private void resolve(PermissionRequest request,boolean allowed) {
         if (request == null || pending != request) return;
-        pending = null;
-        if (allowed && browser != null && server.allows(browser.getUrl()) && server.allows(request.getOrigin().toString()))
+        clearCameraRequest();
+        if (allowed && foreground && !isFinishing() && !isDestroyed() && browser != null
+                && checkSelfPermission(android.Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+                && server.allows(browser.getUrl()) && server.allows(request.getOrigin().toString()))
             request.grant(new String[]{PermissionRequest.RESOURCE_VIDEO_CAPTURE});
         else request.deny();
     }
 
     public void onRequestPermissionsResult(int code,String[] permissions,int[] results) {
         super.onRequestPermissionsResult(code,permissions,results);
-        if (code == 1) resolve(pending,results.length == 1 && results[0] == PackageManager.PERMISSION_GRANTED);
+        if (pending == null || cameraRequestCode == 0 || code != cameraRequestCode) return;
+        cameraRequestCode = 0;
+        if (permissions.length != 1 || !android.Manifest.permission.CAMERA.equals(permissions[0])
+                || results.length != 1 || results[0] != PackageManager.PERMISSION_GRANTED) {
+            resolve(pending,false);
+            return;
+        }
+        // Android can report the result before the activity resumes.
+        if (foreground) resolve(pending,true);
+        else cameraApproved = true;
     }
 
     private void closeBrowser() {
@@ -219,11 +260,23 @@ public final class MainActivity extends Activity {
     protected void onPause() {
         foreground = false;
         if (browser != null) {
-            browser.onPause();
+            // Android pauses the Activity for its own permission sheet. Pausing
+            // WebView here hides the page and closes the scanner mid-request.
+            if (cameraRequestCode == 0) browser.onPause();
             CookieManager.getInstance().flush();
         }
         super.onPause();
     }
-    protected void onResume() { super.onResume(); foreground = true; if (browser != null) browser.onResume(); }
+    @Override protected void onStop() {
+        if (browser != null && cameraRequestCode != 0) browser.onPause();
+        resolve(pending,false);
+        super.onStop();
+    }
+    protected void onResume() {
+        super.onResume();
+        foreground = true;
+        if (browser != null) browser.onResume();
+        if (cameraApproved) resolve(pending,true);
+    }
     protected void onDestroy() { closeBrowser(); super.onDestroy(); }
 }

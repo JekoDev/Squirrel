@@ -4,6 +4,8 @@ This checklist tracks the production release review. Publishing a development pr
 
 ### Source preview review · 2026-12-15
 
+The [scan of 99055eb](https://github.com/JekoDev/Squirrel/actions/runs/49503108133) left eight alerts (seven high and one medium). The Android alerts 2, 3 and 41 remain under review. JavaScript is required by the web client. The app restricts navigation to the selected HTTPS origin and rechecks the main frame and permission origin before granting video capture. The [emulator test](apps/android/README.md#check-camera-consent-and-release) exercises denial, consent, backgrounding and camera release. It does not certify third-party servers or replace physical device acceptance. Review the final build and its scan separately.
+
 The [manual archive scan for 618223d](https://github.com/JekoDev/Squirrel/actions/runs/49500503864/job/152389452560) verified all 480 dependency archives. ClamAV 1.5.5 with signature database 28212 scanned 480 files and reported zero infections. OSV returned zero matches. Repeat this manual workflow for the final candidate.
 
 The open CodeQL inventory at `618223d` comprised seven high and seven medium alerts. The following changes require a fresh scan. No findings were suppressed.

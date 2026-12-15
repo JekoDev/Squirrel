@@ -18,6 +18,7 @@ ADB = SDK / "platform-tools" / ("adb.exe" if os.name == "nt" else "adb")
 ORIGIN = "https://localhost:39447"
 OLD = "9b85ef049d10c831afad8391d5ce57e39bd7f529"
 IMMEDIATE = os.environ.get("SQUIRREL_IMMEDIATE_UPGRADE") == "1"
+CAMERA_TEST = os.environ.get("SQUIRREL_CAMERA_TEST") == "1"
 BASELINE, TARGET = (10000, 10001) if IMMEDIATE else (9999, 10000)
 
 
@@ -106,6 +107,91 @@ def sign_in(password):
     time.sleep(6)
 
 
+def await_control(label):
+    for _ in range(4):
+        ui = nodes()
+        try:
+            return find(ui, label)
+        except RuntimeError:
+            time.sleep(.5)
+    raise RuntimeError("Missing scanner control: " + label)
+
+
+def camera_state(pkg, active):
+    for _ in range(10):
+        state = shell("dumpsys", "media.camera").split("Active Camera Clients:", 1)[1]
+        clients = state.split("Allowed user IDs:", 1)[0].strip()
+        if (pkg in clients if active else clients == "[]"):
+            return
+        time.sleep(.3)
+    raise RuntimeError("Unexpected virtual camera client state")
+
+
+def verify_camera(pkg, scanner):
+    ready = "Camera ready. Hold the code inside the frame."
+    denied = "Allow camera access in the browser, then try again."
+    if not scanner:
+        tap(await_control("Open menu"))
+        tap(await_control("Inventory"))
+        time.sleep(1)
+        for _ in range(18):
+            if any(n.get("content-desc") == "Open camera scanner" and 360 <= bounds(n)[1] <= 1310
+                   for n in nodes()):
+                break
+            shell("input", "swipe", "400", "1220", "400", "570", "780")
+            time.sleep(.5)
+        else:
+            raise RuntimeError("Inventory camera button did not scroll into view")
+
+    def prompt():
+        tap(await_control("Open camera scanner"))
+        await_control("Allow this server to use your camera for scanning?")
+
+    def close():
+        tap(await_control("Close scanner"))
+        camera_state(pkg, False)
+
+    def background():
+        shell("input", "keyevent", "HOME")
+        time.sleep(2)
+        camera_state(pkg, False)
+        shell("am", "start", "-W", "-n", pkg + "/de.leafypaw.squirrel.MainActivity")
+        time.sleep(2)
+        await_control("Open camera scanner")
+        camera_state(pkg, False)
+        require(not any(n.get("text", "").lower() in (ready.lower(), "allow camera") for n in nodes()),
+                "Camera prompt survived HOME")
+
+    prompt()
+    tap(await_control("Cancel"))
+    await_control(denied)
+    close()
+    require("android.permission.CAMERA: granted=true" not in shell("dumpsys", "package", pkg),
+            "Cancel unexpectedly granted camera permission")
+    print("In-app denial passed", flush=True)
+    prompt()
+    tap(await_control("Allow camera"))
+    tap(await_control("Don’t allow"))
+    await_control(denied)
+    close()
+    print("Android denial passed", flush=True)
+    prompt()
+    tap(await_control("Allow camera"))
+    tap(await_control("While using the app"))
+    await_control(ready)
+    camera_state(pkg, True)
+    close()
+    print("Virtual camera opened and closed", flush=True)
+    prompt()
+    background()
+    prompt()
+    tap(await_control("Allow camera"))
+    await_control(ready)
+    camera_state(pkg, True)
+    background()
+    print(pkg, "background cancellation, explicit reopening and camera release passed", flush=True)
+
+
 def queue_count():
     nodes()  # Initialize WebView accessibility before reading form controls.
     fill(245, 591, "MOSS-001")
@@ -165,9 +251,11 @@ def build_pair(work, scanner):
                SQUIRREL_ANDROID_CERT_SHA256=hashlib.sha256(der).hexdigest())
     activity = test / "src/MainActivity.java"
     current = activity.read_bytes()
-    old = current if IMMEDIATE else sp.check_output(
+    old = current if IMMEDIATE or CAMERA_TEST else sp.check_output(
         ["git", "show", OLD + ":apps/android/src/MainActivity.java"], cwd=ROOT)
     for code, java in [(BASELINE, old), (TARGET, current)]:
+        if CAMERA_TEST and code == BASELINE:
+            continue
         manifest.write_text(template.replace('versionCode="10000"', f'versionCode="{code}"'))
         build.write_text(source.replace("versionCode='10000'", f"versionCode='{code}'"))
         activity.write_bytes(java)
@@ -202,12 +290,16 @@ def verify(work, scanner, log, port, password):
     apk = ("Squirrel-Scanner" if scanner else "Squirrel") + "-1.0.0.apk"
     require(not shell("pm", "list", "packages", pkg), "Test package already installed")
     previous, current = [work / str(code) / apk for code in (BASELINE, TARGET)]
-    require("Success" in adb("install", str(previous)), "Initial install failed")
+    require("Success" in adb("install", str(current if CAMERA_TEST else previous)), "Initial install failed")
     try:
-        require(f"versionCode={BASELINE} " in shell("dumpsys", "package", pkg), "Unexpected baseline")
+        require(f"versionCode={TARGET if CAMERA_TEST else BASELINE} " in shell("dumpsys", "package", pkg), "Unexpected baseline")
         launch(pkg, False)
         sign_in(password)
         require("POST /api/v1/auth/login 200" in log.read_text(), "Initial login failed")
+        if CAMERA_TEST:
+            verify_camera(pkg, scanner)
+            require("POST /api/v1/counts" not in log.read_text(), "Camera test submitted a count")
+            return
         if scanner:
             queue_count()
             require("POST /api/v1/counts" not in log.read_text(), "Unexpected online write")
@@ -280,5 +372,10 @@ def run(scanner):
 if __name__ == "__main__":
     require(adb("emu", "avd", "name").splitlines()[0] == "SquirrelSwitch", "Use the dedicated emulator")
     require(shell("getprop", "sys.boot_completed") == "1" and "800x1600" in shell("wm", "size"), "Check emulator")
+    if CAMERA_TEST:
+        hardware = Path(os.environ["ANDROID_AVD_HOME"]) / "SquirrelSwitch.avd/hardware-qemu.ini"
+        config = hardware.read_text(encoding="utf-8").splitlines()
+        require("hw.camera.back = emulated" in config and "hw.camera.front = none" in config,
+                "Start this AVD with -camera-back emulated -camera-front none")
     for mode in ([True] if os.environ.get("SQUIRREL_SCANNER_ONLY")=="1" else [False, True]):
         run(mode)
