@@ -1,4 +1,5 @@
 import { verifyApiProcess } from './helpers/postgres-api-process.mjs';
+import {lowStockProducts} from '../apps/web/src/stock-status.ts';
 import { verifyWorkspaceArchive } from './helpers/postgres-workspace-archive.mjs';
 import { postgresResetPreview } from '../packages/db/src/reset-preview.ts';
 import { PostgresInventoryRepairRepository } from '../apps/api/src/inventory-projection-repair.ts';
@@ -2160,6 +2161,7 @@ async function verifyStockReads({app,post,catalog,runtimePool,context,admin,lead
   assert.equal(suggestion(westOnly).supplierSku,null);
   assert.equal(westOnly.openPurchaseOrderCount,0);
   assert.equal(westOnly.warehouseCount,1);
+  for(const scope of [east,westOnly]) assert.equal(scope.lowStockCount,lowStockProducts(scope.inventory).size);
   assert.equal(full.openPurchaseOrderCount,east.openPurchaseOrderCount);
   assert.ok(full.productCount>0 && full.pendingQualityCount>0 && full.warehouseCount>=2);
   assert.ok(westOnly.inventory.length>0 && westOnly.inventory.every(row=>row.warehouseId==='west'));

@@ -1,4 +1,5 @@
 import {checkMessages} from './helpers/messages.mjs';
+import {lowStockProducts} from '../apps/web/src/stock-status.ts';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { DatabaseSync } from 'node:sqlite';
@@ -3088,6 +3089,7 @@ test('warehouse view and edit grants scope reads and reject receiving in an unas
     };
     const stock = await read('inventory');
     assert.equal(summary.productCount, new Set(stock.map(row => row.productId)).size);
+    assert.equal(summary.lowStockCount, lowStockProducts(stock).size);
     for (const key of ['onHand', 'reserved']) {
       assert.equal(Number(summary[key]), stock.reduce((total,row) => total + Number(row[key]), 0));
     }

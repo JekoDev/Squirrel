@@ -1,4 +1,5 @@
 import { HandlingToolbar, Markers, PickMarkers, matchesHandling } from './Handling.tsx';
+import { lowStockProducts } from './stock-status.ts';
 import { DesktopLogin, PhoneApproval } from './QrLogin.tsx';
 import { ReorderSchedule } from './ReorderSchedule.tsx';
 import { EmployeeImport } from './EmployeeImport';
@@ -1791,7 +1792,7 @@ export function App() {
             </span>
           </div>}
           {offlineStorageFailed && <div role="alert" className="notice notice-error">{locale === 'de' ? 'Geschützter Offline-Speicher nicht verfügbar. Ungesendete Vorgänge können fehlen. Prüfe die Browserdaten vor dem Abmelden.' : 'Protected offline storage is unavailable. Unsent tasks may be hidden. Check browser storage before signing out.'}</div>}
-          {notice && <div role="status" className="notice notice-success"><span className="notice-check">✓</span>{notice}<button onClick={() => setNotice('')} aria-label="Dismiss">×</button></div>}
+          {notice && <div role="status" className="notice notice-success"><span className="notice-check"><CheckIcon /></span>{notice}<button onClick={() => setNotice('')} aria-label="Dismiss">×</button></div>}
           {error && snapshot && <div role="alert" className="notice notice-error"><span>!</span>{error}<button onClick={() => setError('')} aria-label="Dismiss">×</button></div>}
           {body}
           {snapshot && <div className="page-footer"><span><span className="footer-leaf"><LeafMark /></span> {t('demoNotice')}</span><span>{activeLocationCount} {t('locations')} · {t('today')}, {new Intl.DateTimeFormat(intlLocale(locale), { dateStyle: 'medium' }).format(new Date())}</span></div>}
@@ -3064,7 +3065,7 @@ function Overview({ role, snapshot, t, locale, onPage }: { role: AuthUser['role'
     { key: t('openPurchaseOrders'), value: String(snapshot.dashboard.openPurchaseOrderCount), detail: t('awaitingReceipt'), tone: 'blue', icon: icons.receiving },
     { key: t('warehouseCount'), value: String(snapshot.dashboard.warehouseCount), detail: t('accessibleWarehousesDetail'), tone: 'violet', icon: <svg viewBox="0 0 24 24"><path d="M3 21V8l9-5 9 5v13H3Zm5 0V11h8v10m-8-6h8m-8 3h8"/></svg> },
   ];
-  const inventory = snapshot.inventory.filter((row) => row.locationKind === 'storage' || row.locationKind === 'pick-face').slice(0, 6);
+  const inventory = snapshot.dashboard.inventory.filter((row) => row.locationKind === 'storage' || row.locationKind === 'pick-face').slice(0, 6);
   return <>
     <PageHeading eyebrow={locale === 'de' ? 'LAGER · ÜBERSICHT' : 'WAREHOUSE · OVERVIEW'} title={t('hello')} subtitle={t('overviewSubtitle')} action={<button className="button button-secondary" onClick={() => onPage('activity')}><svg viewBox="0 0 24 24"><path d="M3 12h4l3-8 5 16 3-8h3"/></svg>{t('viewActivity')}</button>} />
     <div className="metric-grid">{metrics.map((metric) => <article className="metric-card" key={metric.key}>
@@ -3075,7 +3076,7 @@ function Overview({ role, snapshot, t, locale, onPage }: { role: AuthUser['role'
     </article>)}</div>
     <div className="content-grid overview-grid">
       <section className="panel stock-panel"><PanelHeader title={t('stockByLocation')} subtitle={t('stockByLocationSubtitle')} action={<button className="text-button" onClick={() => onPage('inventory')}>{t('seeInventory')} <span>→</span></button>} />
-        <StockTable rows={inventory} t={t} locale={locale} compact /></section>
+        <StockTable rows={inventory} inventory={snapshot.dashboard.inventory} t={t} locale={locale} compact /></section>
       <section className="panel movement-panel"><PanelHeader title={t('recentMovements')} subtitle={t('recentMovementsSubtitle')} />
         <MovementList movements={snapshot.dashboard.movements.slice(0, 5)} t={t} locale={locale} /></section>
     </div>
@@ -3257,9 +3258,10 @@ function ActionCard({ icon, tone, title, description, onClick }: { icon: ReactNo
   return <button className="action-card" onClick={onClick}><span aria-hidden="true" className={`action-icon ${tone}`}>{icon}</span><span className="action-copy"><strong>{title}</strong><small>{description}</small></span><span className="action-arrow">→</span></button>;
 }
 
-function StockTable({ rows, t, locale, compact = false, notes }: { notes?:NoteActions; rows: InventoryRow[]; t: (key: MessageKey) => string; locale: Locale; compact?: boolean }) {
+function StockTable({ rows, inventory, t, locale, compact = false, notes }: { notes?:NoteActions; rows: InventoryRow[]; inventory: InventoryRow[]; t: (key: MessageKey) => string; locale: Locale; compact?: boolean }) {
+  const low=useMemo(()=>lowStockProducts(inventory),[inventory]);
   return <div className="table-scroll"><table className={compact ? 'compact-table' : ''}><thead><tr><th>{t('product')}</th><th>{t('location')}</th><th>{t('lot')}</th><th>{t('onHand')}</th><th>{t('reserved')}</th><th>{t('available')}</th></tr></thead><tbody>
-    {rows.map((row) => <tr key={`${row.productId}-${row.locationId}`}><td><div className="product-cell"><span className="product-thumbnail">{row.category === 'Tools' ? '✂' : row.category === 'Growing media' ? '◉' : row.category === 'Propagation' ? '▤' : '♧'}</span><span><strong>{row.productName}</strong><small>{row.sku}</small><Markers locale={locale} markers={row.markers}/></span></div><ContextNotes row={row} locale={locale} actions={notes}/></td><td><span className="location-cell"><i/>{row.locationCode}<small>{row.warehouseCode}</small></span></td><td><div className="lot-stack">{row.lots.map((lot) => <span className={lot.expired ? 'lot-expired' : ''} key={lot.id}><strong>{lot.lotCode}</strong><Markers locale={locale} markers={lot.markers}/><small>{lot.expiryDate ? `${t('expiryDate')}: ${lot.expiryDate}` : t('noExpiry')}{Number(lot.pendingInspection) > 0 ? ` · ${t('qualityPending')}: ${lot.pendingInspection}` : ''}{lot.expired ? ` · ${t('expired')}` : ''}</small></span>)}{row.lots.length === 0 && '—'}</div></td><td className="number-cell">{formatIntegerQuantity(row.onHand, locale)} <small>{row.uom}</small></td><td className="number-cell muted-cell">{formatIntegerQuantity(row.reserved, locale)}</td><td><span className={`quantity-pill ${Number(row.available) <= Number(row.stockTarget) ? 'quantity-low' : ''}`}>{formatIntegerQuantity(row.available, locale)}</span></td></tr>)}
+    {rows.map((row) => <tr key={`${row.productId}-${row.locationId}`}><td><div className="product-cell"><span className="product-thumbnail"><ProductIcon category={row.category} /></span><span><strong>{row.productName}</strong><small>{row.sku}</small><Markers locale={locale} markers={row.markers}/></span></div><ContextNotes row={row} locale={locale} actions={notes}/></td><td><span className="location-cell"><i/>{row.locationCode}<small>{row.warehouseCode}</small></span></td><td><div className="lot-stack">{row.lots.map((lot) => <span className={lot.expired ? 'lot-expired' : ''} key={lot.id}><strong>{lot.lotCode}</strong><Markers locale={locale} markers={lot.markers}/><small>{lot.expiryDate ? `${t('expiryDate')}: ${lot.expiryDate}` : t('noExpiry')}{Number(lot.pendingInspection) > 0 ? ` · ${t('qualityPending')}: ${lot.pendingInspection}` : ''}{lot.expired ? ` · ${t('expired')}` : ''}</small></span>)}{row.lots.length === 0 && '—'}</div></td><td className="number-cell">{formatIntegerQuantity(row.onHand, locale)} <small>{row.uom}</small></td><td className="number-cell muted-cell">{formatIntegerQuantity(row.reserved, locale)}</td><td><span title={low.has(row.productId) ? t('belowReorderPoint') : undefined} className={`quantity-pill ${low.has(row.productId) ? 'quantity-low' : ''}`}>{formatIntegerQuantity(row.available, locale)}</span></td></tr>)}
     {rows.length === 0 && <tr><td className="empty-row" colSpan={6}>{t('emptyInventory')}</td></tr>}
   </tbody></table></div>;
 }
@@ -3268,10 +3270,29 @@ function movementEndpoint(location: string, warehouseCode?: string | null): stri
   return warehouseCode ? `${warehouseCode} · ${location}` : location;
 }
 
+function CheckIcon() {
+  return <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m5 12 4 4 10-10"/></svg>;
+}
+
+function ProductIcon({category}: {category:string}) {
+  const path = category === 'Tools' ? 'M9 15 20 4M9 9l11 11M6 4a3 3 0 1 0 0 6 3 3 0 0 0 0-6Zm0 10a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z'
+    : category === 'Growing media' ? 'm3 8 9-5 9 5-9 5-9-5Zm0 4 9 5 9-5M3 16l9 5 9-5'
+    : category === 'Propagation' ? 'M12 21v-8C12 6 5 6 3 6c0 6 4 8 9 8Zm0-3c0-6 5-8 9-8 0 6-4 8-9 8ZM6 21h12'
+    : 'm3 7 9-5 9 5v10l-9 5-9-5V7Zm0 0 9 5 9-5M12 12v10M7.5 4.5l9 5v4';
+  return <svg aria-hidden="true" viewBox="0 0 24 24"><path d={path}/></svg>;
+}
+
+function MovementIcon({kind}: {kind:string}) {
+  const path = kind === 'shipment' ? 'M4 13v7h16v-7M12 15V3m-5 5 5-5 5 5'
+    : kind === 'transfer' ? 'M3 7h17l-4-4M21 17H4l4 4'
+    : kind === 'count_adjustment' ? 'M4 6h16M8 3v6M4 17h16m-5-3v6'
+    : 'M4 13v7h16v-7M12 3v12m-5-5 5 5 5-5';
+  return <svg aria-hidden="true" viewBox="0 0 24 24"><path d={path}/></svg>;
+}
+
 function MovementList({ movements, t, locale }: { movements: Movement[]; t: (key: MessageKey) => string; locale: Locale }) {
-  const icon = (kind: string) => kind === 'receipt' || kind === 'opening_balance' ? '↓' : kind === 'shipment' ? '↗' : kind === 'transfer' ? '⇄' : '⌕';
   const kindLabel = (kind: string) => kind === 'receipt' ? t('typeReceipt') : kind === 'transfer' ? t('typeTransfer') : kind === 'shipment' ? t('typeShipment') : kind === 'count_adjustment' ? t('typeCount') : t('typeOpening');
-  return <div className="movement-list">{movements.map((item) => <div className="movement-row" key={item.id}><span className={`movement-type-icon ${item.kind}`}>{icon(item.kind)}</span><div className="movement-copy"><strong>{item.sku} <span>·</span> {kindLabel(item.kind)}</strong><small>{item.productName}{item.lotCode ? ` · ${t('lotCode')}: ${item.lotCode}` : ''} · {formatTime(item.createdAt, locale)} · {item.actorName}</small></div><div className="movement-amount"><strong>{item.direction === 'internal' ? '⇄ ' : item.direction === 'out' ? '−' : '+'}{formatIntegerQuantity(item.quantity, locale)}</strong><small>{movementEndpoint(item.source, item.sourceWarehouseCode)} → {movementEndpoint(item.destination, item.destinationWarehouseCode)}</small></div></div>)}{movements.length === 0 && <div className="empty-list">{t('noData')}</div>}</div>;
+  return <div className="movement-list">{movements.map((item) => <div className="movement-row" key={item.id}><span className={`movement-type-icon ${item.kind}`}><MovementIcon kind={item.kind} /></span><div className="movement-copy"><strong>{item.sku} <span>·</span> {kindLabel(item.kind)}</strong><small>{item.productName}{item.lotCode ? ` · ${t('lotCode')}: ${item.lotCode}` : ''} · {formatTime(item.createdAt, locale)} · {item.actorName}</small></div><div className="movement-amount"><strong>{item.direction === 'internal' ? '⇄ ' : item.direction === 'out' ? '−' : '+'}{formatIntegerQuantity(item.quantity, locale)}</strong><small>{movementEndpoint(item.source, item.sourceWarehouseCode)} → {movementEndpoint(item.destination, item.destinationWarehouseCode)}</small></div></div>)}{movements.length === 0 && <div className="empty-list">{t('noData')}</div>}</div>;
 }
 
 function InventoryPage({ snapshot, t, onAction, onSubmitCount, onSyncOfflineQueue, onRemoveOfflineCount, offlineCounts, syncingOfflineQueue, offlineMode, query, onQueryChange, locale, canApproveCounts }: {
@@ -3334,7 +3355,7 @@ function InventoryPage({ snapshot, t, onAction, onSubmitCount, onSyncOfflineQueu
     <section className="panel inventory-panel">
       <HandlingToolbar locale={locale} inventory={snapshot.inventory} editable={!offlineMode && snapshot.catalog?.canManageSharedCatalog===true}
         filter={markerFilter} onFilter={setMarkerFilter} save={onAction}/>
-      <div className="table-toolbar"><label className="table-search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input value={query} onChange={(event) => onQueryChange(event.target.value)} placeholder={t('searchInventory')} /></label><label className="select-wrap"><span className="sr-only">{t('allLocations')}</span><select value={location} onChange={(event) => setLocation(event.target.value)}><option value="all">{t('allLocations')}</option>{snapshot.locations.map((item) => <option key={item.id} value={item.id}>{item.warehouseCode} · {item.path}</option>)}</select><svg viewBox="0 0 20 20"><path d="m6 8 4 4 4-4"/></svg></label></div><StockTable rows={rows} t={t} locale={locale} {...(!offlineMode && snapshot.catalog ? {notes:{shared:snapshot.catalog.canManageSharedCatalog===true,location:id=>canEditWarehouse(snapshot.warehouses,id),save:onAction}}:{})} /></section>
+      <div className="table-toolbar"><label className="table-search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input value={query} onChange={(event) => onQueryChange(event.target.value)} placeholder={t('searchInventory')} /></label><label className="select-wrap"><span className="sr-only">{t('allLocations')}</span><select value={location} onChange={(event) => setLocation(event.target.value)}><option value="all">{t('allLocations')}</option>{snapshot.locations.map((item) => <option key={item.id} value={item.id}>{item.warehouseCode} · {item.path}</option>)}</select><svg viewBox="0 0 20 20"><path d="m6 8 4 4 4-4"/></svg></label></div><StockTable rows={rows} inventory={snapshot.inventory} t={t} locale={locale} {...(!offlineMode && snapshot.catalog ? {notes:{shared:snapshot.catalog.canManageSharedCatalog===true,location:id=>canEditWarehouse(snapshot.warehouses,id),save:onAction}}:{})} /></section>
     {countLocations.length > 0 && <section className="panel count-panel"><PanelHeader title={t('countTitle')} subtitle={t('countSubtitle')} /><form className="form-grid count-form" onSubmit={submitCount}>
       <label>{t('product')}<select value={countSku} onChange={(event) => { const sku = event.target.value; setCountSku(sku); setCountLotId(snapshot.inventory.find((row) => row.sku === sku && row.locationId === countLocation)?.lots[0]?.id ?? ''); setCounted(''); setCountedSerials(''); }} required>{snapshot.products.map((item) => <option key={item.id} value={item.sku}>{item.sku} · {item.name}</option>)}</select></label>
       <label>{t('location')}<select value={countLocation} onChange={(event) => { const locationId = event.target.value; setCountLocation(locationId); setCountLocationScanCode(''); setCountLotId(snapshot.inventory.find((row) => row.sku === countSku && row.locationId === locationId)?.lots[0]?.id ?? ''); setCounted(''); setCountedSerials(''); }} required>{countLocations.map((item) => <option key={item.id} value={item.id}>{item.warehouseCode} · {item.path} · {item.name}</option>)}</select></label>
@@ -3343,7 +3364,7 @@ function InventoryPage({ snapshot, t, onAction, onSubmitCount, onSyncOfflineQueu
       <label>{t('countedQuantity')}<input type="number" min="0" step={countTrackingMode === 'serial' ? '1' : '0.001'} value={counted} onChange={(event) => setCounted(event.target.value)} required /></label>
       {countTrackingMode === 'serial' && <label className="serial-list-field">{t('serialNumbers')}<textarea value={countedSerials} onChange={(event) => setCountedSerials(event.target.value)} rows={3} maxLength={120_000} placeholder={t('countSerialHint')} required={Number(counted) > 0} /></label>}
       <label>{t('reason')}<input value={countReason} onChange={(event) => setCountReason(event.target.value)} minLength={3} maxLength={240} required /></label>
-      <button className="button button-primary form-submit" type="submit"><span>✓</span>{t(offlineMode ? 'queueCount' : 'postCount')}</button>
+      <button className="button button-primary form-submit" type="submit"><CheckIcon />{t(offlineMode ? 'queueCount' : 'postCount')}</button>
     </form></section>}
     {offlineCounts.length > 0 && <section className="panel offline-queue-panel">
       <PanelHeader title={t('offlineQueueTitle')} subtitle={t('offlineQueueSubtitle')} action={<button className="button button-secondary" disabled={!navigator.onLine || syncingOfflineQueue} onClick={() => void onSyncOfflineQueue()}>{syncingOfflineQueue ? t('syncingOffline') : t('syncOffline')}</button>} />
