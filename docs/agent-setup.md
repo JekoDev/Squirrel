@@ -38,6 +38,8 @@ Folge der [Serveranleitung](server-wizard.md). Nutze einen frischen Server mit D
 
 ### Wenn die Person online arbeiten möchte
 
+Plane bei einem leeren Arbeitsbereich das erste Lager vor dem ersten Artikel ein. Frage nach dem Lagernamen, schlage ein Kürzel und die passende Zeitzone vor. Prüfe nach der privaten Anmeldung zuerst die vorhandenen Lager. Lege das vereinbarte Lager als Admin an, falls es fehlt. Ohne Lager verweigert PostgreSQL das Anlegen von Artikeln. Lege in einem echten Arbeitsbereich keine Testartikel an.
+
 Frage nacheinander „Hast du schon einen Server?“, „Welche Internetadresse soll Squirrel bekommen?“ und „Wer darf sich anmelden?“. Prüfe, welche Zugänge bereits verfügbar sind. Wenn ein Server fehlt, erläutere Kosten und hole vor einer Buchung die ausdrückliche Zustimmung ein. Nutze vorhandene, autorisierte Zugänge. Lass die Person Anmeldungen beim Hoster und DNS-Anbieter selbst bestätigen.
 
 Prüfe Git, Node.js ab 24.13 und Docker Compose v2 auf dem Zielserver. Installiere fehlende Voraussetzungen mit den freigegebenen Systemrechten. Folge der [Installation über SSH](server-wizard.md#installation-per-agent-und-ssh) und vergleiche die Revision mit dem geprüften Stand. Verwende `--prepare`, öffne den Tunnel mit `-o ExitOnForwardFailure=yes` und überlasse die private Codeanzeige und Kontoanlage der Person. Lies weder den Code noch die Konfigurationsdateien in den Chat ein. Wiederhole `--prepare` nach der Kontoanlage und schließe den Tunnel.

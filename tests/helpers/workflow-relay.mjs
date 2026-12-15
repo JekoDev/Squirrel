@@ -43,6 +43,8 @@ relay.listen(18443,'127.0.0.1');
 await once(relay,'listening');
 try{
   await request('auth/login',credentials);
+  // An empty PostgreSQL workspace needs its first warehouse for catalog edits.
+  await request('warehouses',{code:'RELAY',name:'Review warehouse',timezone:'Europe/Berlin'},201);
   for(const [id,address] of [['allowed',recipient],['blocked','other@example.test']]){
     const definition={schemaVersion:1,id:'mail-'+id,name:'Internal relay '+id,
       trigger:{eventType:'catalog.product.create'},steps:[
