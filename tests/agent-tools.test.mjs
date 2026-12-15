@@ -82,7 +82,7 @@ test('agent catalog filters tools by warehouse grants and strictly validates inp
   const {agent,account,invoke,get,send}=await fixture(t);
   const adminTools=ok(await get('agent/tools'));
   assert.equal(adminTools.version,1);
-  assert.equal(adminTools.tools.length,6);
+  assert.equal(adminTools.tools.length,7);
   for(const tool of adminTools.tools){
     assert.equal(tool.version,1);
     assert.equal(tool.inputSchema.additionalProperties,false);
@@ -90,7 +90,8 @@ test('agent catalog filters tools by warehouse grants and strictly validates inp
   }
   for(const role of ['viewer','warehouse_manager']){
     const user=await account(role);
-    assert.deepEqual(ok(await get('agent/tools',user)).tools.map(t=>t.name),['help.search','inventory.summary','inventory.search']);
+    assert.deepEqual(ok(await get('agent/tools',user)).tools.map(t=>t.name),['help.search','inventory.summary','inventory.search','inventory.handling']);
+    assert.deepEqual(ok(await invoke('inventory.handling',{query:'MOSS'},user)).result,[]);
     assert.equal((await invoke('product.propose_create',create,user)).statusCode,403);
     assert.deepEqual(ok(await invoke('inventory.search',{query:'MOSS'},user)).result,[]);
     assert.equal(ok(await invoke('inventory.summary',{},user)).result.warehouses,0);
@@ -115,6 +116,11 @@ test('agent catalog filters tools by warehouse grants and strictly validates inp
   const stock=ok(await invoke('inventory.search',{query:'MOSS-001',mode:'sku'}));
   assert.deepEqual(stock.result.map(r=>r.onHand).sort(),['0','0','0','11','34']);
   assert.ok(stock.result.every(r=>!('productId' in r)));
+  const markers=ok(await invoke('inventory.handling',{query:'MOSS-001',mode:'sku'}));
+  assert.deepEqual(markers.result,{sku:'MOSS-001',productMarkers:[],visibleLots:1,markedLots:[],omittedMarkedLots:0,omittedMarkers:[]});
+  assert.equal(ok(await invoke('inventory.handling',{query:'0'})).status,'clarification_needed');
+  for(const args of [{query:' '},{query:'MOSS',warehouseId:'east'},{query:'MOSS',mode:'lot'}])
+    assert.equal((await invoke('inventory.handling',args)).statusCode,422);
 });
 
 test('an expired review cannot be saved from a still valid session',async t=>{

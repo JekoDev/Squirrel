@@ -190,11 +190,30 @@ test('handling markers are versioned separately on products and lots, audited an
   assert.equal((await write({...batch,markers:[]})).statusCode,409);
   const marked=(await read()).filter(r=>r.sku===row.sku && r.lots.some(l=>l.id===lot.id));
   assert.equal(marked.length,2);
+  const ask=async(message,locale='de',prompt)=>{
+    const r=await app.inject({method:'POST',url:'/api/v1/brain/assist',
+      payload:{message,locale,localOnly:true,history:prompt?[{role:'assistant',content:prompt}]:[]}});
+    assert.equal(r.statusCode,200,r.body);
+    assert.equal(r.json().providerId,'squirrel-local');
+    assert.deepEqual(r.json().usedTools,['inventory.handling']);
+    return r.json().answer;
+  };
+  const answer=await ask('Gefahrenmarker für SKU MOSS-001');
+  assert.match(answer,/Artikel · Zerbrechlich/);
+  assert.match(answer,/Sichtbare Chargen · 1/);
+  assert.equal(answer.split('Ätzend, Radioaktiv').length,2);
+  const prompt=await ask('Marker Artikel 0');
+  assert.match(prompt,/Welche Markierungen/);
+  const choice=prompt.match(/(\d)\) MOSS-001/)[1];
+  assert.equal(await ask(choice,'de',prompt),answer);
+  assert.equal(await ask(choice,'de',prompt.replace('MOSS-001','FAKE-001')),prompt);
+  assert.match(await ask('Handling markers for SKU MOSS-001','en'),/Product · Fragile[\s\S]*Corrosive, Radioactive/);
   for(const r of marked){
     assert.deepEqual(r.markers,['fragile']);
     assert.deepEqual(r.lots[0].markers,['corrosive','radioactive']);
   }
   assert.deepEqual((await write({...batch,markerVersion:2,markers:[]})).json(),{markers:[],markerVersion:3});
+  assert.match(await ask('Marker SKU MOSS-001'),/Keine Chargenmarkierungen/);
   assert.deepEqual((await write({...product,markerVersion:2})).json(),{markers:['fragile'],markerVersion:2});
   const db=new DatabaseSync(app.dbPath,{readOnly:true});
   try{

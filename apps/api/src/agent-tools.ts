@@ -3,6 +3,7 @@ import {encodeJson} from './json-response.ts';
 import {Ajv, type ValidateFunction} from 'ajv';
 import type {FastifyInstance} from 'fastify';
 import {DomainError} from '@squirrel/domain';
+import {handlingCodes} from '../../../packages/domain/src/handling.ts';
 import type {AuthRepository} from '@squirrel/db';
 import {hasPermission,principalFor,type AuthPrincipal} from './auth.ts';
 import type {BrainProposal,BrainProposalTool,BrainReadTool,BrainLocale} from './brain-service.ts';
@@ -13,7 +14,8 @@ type ProductDraft=Extract<BrainProposal,{kind:'catalog.product_create'|'catalog.
 type Dependencies={
   catalog:CatalogRepository; access:WarehouseAccessRepository; auth:AuthRepository;
   reads:BrainReadTool[]; proposals:((sku:string)=>BrainProposalTool)[];
-  lookup:(actor:AuthPrincipal,query:string,mode:'sku'|'barcode'|'product',locale:BrainLocale)=>Promise<unknown>;
+  lookup:(actor:AuthPrincipal,query:string,mode:'sku'|'barcode'|'product',locale:BrainLocale,
+    tool:'inventory.search'|'inventory.handling')=>Promise<unknown>;
 };
 type Invoke={version:1;tool:string;arguments:Record<string,unknown>;locale?:BrainLocale};
 type Decision={requestId:string;digest:string;decision:'approve'|'reject'};
@@ -35,13 +37,20 @@ const stock={oneOf:[
     omittedOccupiedLocations:integer,locations:list(obj({...totals,sku:string,product:string,warehouse:string,location:string,unit:string}),8)})
 ]};
 const success=(result:Schema)=>obj({status:literal('ok'),result});
+const lookupInput=obj({query:{type:'string',minLength:1,maxLength:100},
+  mode:{type:'string',enum:['sku','product','barcode']}},['query']);
+const choice=obj({status:literal('clarification_needed'),prompt:string,
+  choices:list(obj({sku:string,name:string}),5),more:{type:'boolean'}});
+const markers=list({type:'string',enum:[...handlingCodes]},handlingCodes.length);
+const handlingOutput={oneOf:[choice,success({oneOf:[{type:'array',maxItems:0},
+  obj({sku:string,productMarkers:markers,visibleLots:integer,
+    markedLots:list(obj({lotCode:string,markers}),8),omittedMarkedLots:integer,omittedMarkers:markers})]})]};
 const readSchemas:Record<string,Schema>={
   'help.search':success(list(obj({topic:string,audience:string,instruction:string}),20)),
   'inventory.summary':success(obj({activeProducts:integer,unitsOnHand:string,reservedUnits:string,
     lowStockItems:integer,openOrders:integer,customersWithOrders:integer,pendingQualityChecks:integer,
     openPurchaseOrders:integer,warehouses:integer})),
-  'inventory.search':{oneOf:[success(stock),obj({status:literal('clarification_needed'),prompt:string,
-    choices:list(obj({sku:string,name:string}),5),more:{type:'boolean'}})]},
+  'inventory.search':{oneOf:[success(stock),choice]},
 };
 const input=obj({version:{type:'integer',const:1},tool:{type:'string',minLength:1,maxLength:80},
   arguments:{type:'object',maxProperties:12},locale:{type:'string',enum:['en','de']}},['version','tool','arguments']);
@@ -84,13 +93,15 @@ export function registerAgentTools(app:FastifyInstance,deps:Dependencies){
   for(const tool of deps.reads){
     const {name,description,parameters}=tool.definition;
     if(!Object.hasOwn(readSchemas,name))continue;
-    const inputSchema=name==='inventory.search'?obj({query:{type:'string',minLength:1,maxLength:100},
-      mode:{type:'string',enum:['sku','product','barcode']}},['query']):parameters;
+    const inputSchema=name==='inventory.search'?lookupInput:parameters;
     const outputSchema=readSchemas[name]!;
     registry.set(name,{read:tool,check:validator.compile(inputSchema),validate:validator.compile(outputSchema),
       info:{name,version:1,permission:tool.permission,inputSchema,outputSchema,risk:'read',
         description:name==='inventory.search'?'Search visible product stock. For multiple matches ask the user, then repeat with mode sku and the chosen SKU.':description}});
   }
+  registry.set('inventory.handling',{check:validator.compile(lookupInput),validate:validator.compile(handlingOutput),
+    info:{name:'inventory.handling',version:1,permission:'stock.read',risk:'read',inputSchema:lookupInput,
+      outputSchema:handlingOutput,description:'Read recorded handling markers for one product and its visible lots. Ask for the SKU on ambiguous matches. Missing markers do not imply safety.'}});
   for(const build of deps.proposals){
     const tool=build('');
     const {name,description,parameters}=tool.definition;
@@ -154,11 +165,11 @@ export function registerAgentTools(app:FastifyInstance,deps:Dependencies){
       const prompt=locale==='de'?'Welche Werte soll ich für diese Felder verwenden?':'Which values should I use for these fields?';
       return checked({status:'clarification_needed',prompt:prompt+' '+missingFields.join(', '),missingFields});
     }
-    if(entry.read){
+    if(entry.read||tool==='inventory.handling'){
       if(typeof args.query==='string' && (!args.query.trim() || /[\x00-\x1f\x7f]/.test(args.query))) throw invalid();
-      if(tool==='inventory.search')return checked(await deps.lookup(actor,String(args.query).trim(),
-        (args.mode??'product') as 'product'|'sku'|'barcode',locale));
-      return checked({status:'ok',result:await entry.read.execute(args,actor,locale)});
+      if(tool==='inventory.search'||tool==='inventory.handling')return checked(await deps.lookup(actor,String(args.query).trim(),
+        (args.mode??'product') as 'product'|'sku'|'barcode',locale,tool));
+      return checked({status:'ok',result:await entry.read!.execute(args,actor,locale)});
     }
     const proposal=entry.build!(String(args.sku).trim().toUpperCase());
     const draft=await proposal.create(args,actor,locale);

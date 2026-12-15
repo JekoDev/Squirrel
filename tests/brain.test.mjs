@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { answerWithReadTools, selectedClarificationContext } from '../apps/api/src/brain-service.ts';
-import { StockEvidence,locationMatches } from '../apps/api/src/stock-answer.ts';
+import { StockEvidence,locationMatches,handlingSummary,answerStock } from '../apps/api/src/stock-answer.ts';
 import {
   BrainProviderError,
   AnthropicProvider,
@@ -12,6 +12,20 @@ import {
   environmentMayUseRemoteProvider,
   searchSquirrelHelp,
 } from '../packages/brain/src/index.ts';
+
+test('handling summaries retain marker types beyond the eight-lot display limit and exclude notes',()=>{
+  const lots=Array.from({length:10},(_,i)=>({id:'private-'+i,lotCode:'B'+i,note:'internal',
+    markers:[i<8?'fragile':i===8?'corrosive':'radioactive']}));
+  const row={productId:'private-product',sku:'P-1',markers:[],lots};
+  const summary=handlingSummary([row,row]);
+  assert.equal(summary.visibleLots,10);
+  assert.equal(summary.markedLots.length,8);
+  assert.equal(summary.omittedMarkedLots,2);
+  assert.deepEqual(summary.omittedMarkers,['corrosive','radioactive']);
+  assert.doesNotMatch(JSON.stringify(summary),/private|internal/);
+  const reply=answerStock([{id:row.productId,sku:row.sku}],[row],{mode:'sku',query:row.sku,handling:true},'en');
+  assert.match(reply.answer,/More marked lots in inventory · 2 · Corrosive, Radioactive/);
+});
 
 const viewer = { id: 'viewer-1', tenantId: 'tenant-1', role: 'viewer' };
 

@@ -109,6 +109,20 @@ async function check(mobile){
     await dialog.locator('dd').first().waitFor({state:'detached'});
     const revoke=await activateAndRead(quotas.locator('button[type=button]'),'brain/quotas');
     assert.equal(revoke.dailyLimit,0);
+    // Product and lot markers stay local even after external access is revoked.
+    const markers=async text=>{
+      await page.locator('#assistant-message:enabled').fill(text);
+      const localReply=await activateAndRead(page.locator('.assistant-composer button'),'brain/assist');
+      assert.equal(localReply.providerId,'squirrel-local');
+      assert.deepEqual(localReply.usedTools,['inventory.handling']);
+      assert.equal(calls.length,2);
+      return localReply.answer;
+    };
+    const choices=await markers(mobile?'Marker Artikel 0':'Markers Product 0');
+    const number=choices.match(/(\d)\) MOSS-001/)[1];
+    const markerAnswer=await markers(number);
+    assert.match(markerAnswer,mobile?/Sichtbare Chargen · 1/:/Visible lots · 1/);
+    await page.getByText(mobile?'Keine Chargenmarkierungen hinterlegt.':'No lot markers recorded.',{exact:false}).first().waitFor();
     await page.locator('#assistant-message').fill('Review again');
     const denied=page.waitForResponse(r=>r.url().endsWith('brain/assist'));
     await activate(page.locator('.assistant-composer button'));

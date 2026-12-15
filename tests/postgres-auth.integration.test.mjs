@@ -2187,15 +2187,19 @@ async function verifyStockReads({app,post,catalog,runtimePool,context,admin,lead
     assert.ok(eastStock.includes(receiving.code));
     assert.match(westStock,/0 \/ 0 \/ 0 pcs/);
     assert.ok(!westStock.includes(receiving.code));
-    const stockViaAgent=async headers=>{
+    const stockViaAgent=async (headers,tool='inventory.search')=>{
       const r=await server.inject({method:'POST',url:'/api/v1/agent/invoke',headers,
-        payload:{version:1,tool:'inventory.search',arguments:{query:'DASH-PO',mode:'sku'}}});
+        payload:{version:1,tool,arguments:{query:'DASH-PO',mode:'sku'}}});
       assert.equal(r.statusCode,200,r.body);
       return r.json().result;
     };
     const eastRows=await stockViaAgent(lead),westRows=await stockViaAgent(picker);
     assert.ok(eastRows.some(row=>row.location===receiving.code && row.onHand==='1'));
     assert.ok(!westRows.some(row=>row.location===receiving.code));
+    const handling={sku:'DASH-PO',productMarkers:['fragile'],omittedMarkedLots:0,omittedMarkers:[]};
+    assert.deepEqual(await stockViaAgent(lead,'inventory.handling'),{...handling,visibleLots:1,
+      markedLots:[{lotCode:'DASH-IN',markers:['corrosive']}]});
+    assert.deepEqual(await stockViaAgent(picker,'inventory.handling'),{...handling,visibleLots:0,markedLots:[]});
     const agentCatalog=await server.inject({url:'/api/v1/agent/tools',headers:lead});
     assert.equal(agentCatalog.statusCode,200,agentCatalog.body);
     assert.ok(agentCatalog.json().tools.every(tool=>tool.risk==='read'));

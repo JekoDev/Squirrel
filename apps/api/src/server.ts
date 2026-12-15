@@ -11,7 +11,7 @@ import { sqliteResetPreview } from '@squirrel/db';
 import {suggestDraft} from './workflow-brain.ts';
 import type {ModelProvider} from '@squirrel/brain';
 import {configuredMailRelay,decideMail,type MailRelay} from './workflow-mail.ts';
-import {answerStock,StockEvidence,locationMatches,stockMatches,stockPrompt,StockChoice} from './stock-answer.ts';
+import {answerStock,StockEvidence,locationMatches,stockMatches,stockPrompt,StockChoice,handlingSummary} from './stock-answer.ts';
 import { helpQuestion, salesMoney, shipmentQuestion, valuationQuestion, traceQuestion, stockQuestion } from '@squirrel/domain';
 import { answerTrace } from './trace-answer.ts';
 import { journalDraft, salesCsv, salesReport } from './sales-report.ts';
@@ -3663,15 +3663,16 @@ function assembleServer(options: ServerOptions, tenantId: string, moduleRegistry
       expectedSku=>buildProductUpdateProposalTool({catalog:catalogRepository,expectedSku}),
       expectedSku=>buildInternalBarcodeProposalTool({catalog:catalogRepository,expectedSku}),
     ],
-    async lookup(actor,query,mode,locale) {
+    async lookup(actor,query,mode,locale,tool) {
       const allowed=await warehouseAccess.accessibleWarehouseIds(actor,'view');
       const visible=rowsForWarehouses(await inventoryReadRepository.listInventory(actor.tenantId,businessDate(),[...allowed]),allowed);
-      const request={mode,query};
+      const request={mode,query,...(tool==='inventory.handling'?{handling:true as const}:{})};
       const matches=stockMatches(await catalogRepository.listProducts(actor.tenantId),visible,request);
       if(matches.length>1) return {status:'clarification_needed',prompt:stockPrompt(matches,request,locale),
         choices:matches.slice(0,5).map(({sku,name})=>({sku,name})),more:matches.length>5};
       if(!matches.length) return {status:'ok',result:[]};
-      return {status:'ok',result:new StockEvidence(visible.filter(row=>row.productId===matches[0]!.id)).toJSON()};
+      const rows=visible.filter(row=>row.productId===matches[0]!.id);
+      return {status:'ok',result:request.handling?handlingSummary(rows):new StockEvidence(rows).toJSON()};
     },
   });
   if(options.localReorderTimer && services.driver==='sqlite') {
@@ -3984,7 +3985,7 @@ function assembleServer(options: ServerOptions, tenantId: string, moduleRegistry
         const allowed=await warehouseAccess.accessibleWarehouseIds(actor,'view');
         const visible=rowsForWarehouses(await inventoryReadRepository.listInventory(actor.tenantId,businessDate(),[...allowed]),allowed);
         const result=answerStock(await catalogRepository.listProducts(actor.tenantId),visible,stockRequest,locale);
-        const usedTools=['inventory.search'];
+        const usedTools=[stockRequest.handling?'inventory.handling':'inventory.search'];
         await audit(auditEvents,actor.tenantId,'brain.assist','brain_request',requestId,{
           providerId:'squirrel-local',usedTools,outcome:result.clarification?'clarification':'answered',durationMs:Date.now()-startedAt,
         },actor.id);

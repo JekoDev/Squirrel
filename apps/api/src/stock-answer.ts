@@ -1,6 +1,7 @@
 import {formatQuantity,parseQuantity,stockHeader,type StockQuestion} from '@squirrel/domain';
 import type {ProductListItem} from './catalog-repository.ts';
 import type {InventoryReadRow} from './inventory-read-repository.ts';
+import {handlingCodes,type HandlingCode} from '../../../packages/domain/src/handling.ts';
 
 type Locale='de'|'en';
 type Product=Pick<ProductListItem,'id'|'sku'|'barcode'|'internalBarcode'|'name'>;
@@ -44,7 +45,48 @@ export function answerStock(products:Product[],visible:InventoryReadRow[],input:
     if (!product || selection?.prompt!==prompt) return {clarification:true,answer:prompt};
   }
   const rows=visible.filter(row=>row.productId===product!.id);
+  if(input.handling)return {answer:renderHandling(handlingSummary(rows),locale),clarification:false};
   return {answer:new StockEvidence(rows).render(locale),clarification:false};
+}
+
+// Use only the scoped inventory projection. A lot can occupy multiple bins.
+export function handlingSummary(rows:InventoryReadRow[]){
+  const first=rows[0];
+  if(!first || rows.some(row=>row.productId!==first.productId))throw Error('Expected one visible product.');
+  const markers=(value:unknown)=>{
+    if(!Array.isArray(value)||value.some(code=>!handlingCodes.includes(code)))throw Error('Invalid handling data.');
+    return handlingCodes.filter(code=>value.includes(code));
+  };
+  const lots=new Map<string,{lotCode:string;markers:HandlingCode[]}>();
+  for(const row of rows){
+    if(!Array.isArray(row.lots))throw Error('Missing lot data.');
+    for(const lot of row.lots){
+      if(typeof lot.id!=='string'||typeof lot.lotCode!=='string')throw Error('Invalid lot identity.');
+      lots.set(lot.id,{lotCode:lot.lotCode,markers:markers(lot.markers)});
+    }
+  }
+  const marked=[...lots.values()].filter(l=>l.markers.length).sort((a,b)=>a.lotCode.localeCompare(b.lotCode));
+  const omitted=marked.slice(8);
+  return {sku:String(first.sku),productMarkers:markers(first.markers),visibleLots:lots.size,
+    markedLots:marked.slice(0,8),omittedMarkedLots:omitted.length,
+    omittedMarkers:handlingCodes.filter(code=>omitted.some(lot=>lot.markers.includes(code)))};
+}
+
+function renderHandling(summary:ReturnType<typeof handlingSummary>,locale:Locale){
+  const de=locale==='de';
+  const labels=de?{fragile:'Zerbrechlich',corrosive:'Ätzend',radioactive:'Radioaktiv'}
+    :{fragile:'Fragile',corrosive:'Corrosive',radioactive:'Radioactive'};
+  const show=(codes:HandlingCode[])=>codes.map(code=>labels[code]).join(', ')||(de?'Keine hinterlegt':'None recorded');
+  const lines=[summary.sku+' · '+(de?'Artikel':'Product')+' · '+show(summary.productMarkers),
+    (de?'Sichtbare Chargen':'Visible lots')+' · '+summary.visibleLots];
+  for(const lot of summary.markedLots){
+    const name=lot.lotCode==='LEGACY-UNTRACKED'?(de?'Ohne Chargenführung':'Untracked'):lot.lotCode.replace(/\s+/g,' ');
+    lines.push(name+' · '+show(lot.markers));
+  }
+  if(!summary.markedLots.length)lines.push(de?'Keine Chargenmarkierungen hinterlegt.':'No lot markers recorded.');
+  if(summary.omittedMarkedLots)lines.push((de?'Weitere markierte Chargen im Bestand':'More marked lots in inventory')
+    +' · '+summary.omittedMarkedLots+' · '+show(summary.omittedMarkers));
+  return lines.join('\n');
 }
 
 const fields=['onHand','reserved','available'] as const;
