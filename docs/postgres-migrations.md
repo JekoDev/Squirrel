@@ -145,11 +145,13 @@ Require exit status zero and the final verification message beginning with `Fres
 
 The Compose job in [CI](../.github/workflows/ci.yml) generates a temporary TOTP key before starting the source project. Its first application check runs `node --env-file=.env.postgres scripts/test-postgres-compose.mjs --cutover`. Run this only as part of the disposable test sequence on a fresh volume, with the job's tenant, port and test flag. It creates a synthetic account, enables MFA, stops the source worker and API, captures a custom-format dump and stops the source database. The source remains stopped until the subsequent restart check.
 
-The drill creates a randomly named Compose project with its own network, volume, owner and runtime credentials. The [override](../scripts/compose.cutover.yaml) reuses the built application image. The test checks that PostgreSQL reports a different cluster identifier, restores the dump and revokes sessions in the copy before exposing the API on the original loopback port. It checks the following outcomes.
+The drill creates a randomly named Compose project with its own network, volume, owner and runtime credentials. The [override](../scripts/compose.cutover.yaml) reuses the built application image. The test checks that PostgreSQL reports a different cluster identifier, restores the dump and runs the [full recovery procedure](encrypted-backups.md#replacing-a-lost-postgresql-cluster) in the copy before exposing the API on the original loopback port. It checks the following outcomes.
 
 1. The pre-restore browser session is rejected. An unrelated encryption key prevents authenticator login.
 2. With the original encryption key, a password alone still fails. A fresh authenticator code allows access to the original two units.
 3. A receipt for three more units creates a pending event. Starting the replacement worker must change that event to delivered.
+4. An incorrect target cluster and a reused generation are rejected. The recovered API refuses a count from the previous generation. Restored in-flight connector work and pending jobs and events are held for review.
+5. A second account retains read access at one warehouse and edit access at another. A third warehouse stays hidden. An actual receipt must fail at the read-only warehouse and succeed at the editable one.
 
 On 2026-12-13 the local Podman drill used [streamed encrypted backup](encrypted-backups.md#postgresql-custom-dumps) and a newly generated backup key distinct from the MFA key. It copied the encrypted file, removed the first archive and stopped the source database. With the source offline, opening with an unrelated key and opening a modified copy both failed without publishing a dump. The verified copy decrypted to a private temporary file passed directly to pg_restore. The file was removed after import. The target project, its volume and temporary keys are removed on exit.
 

@@ -29,7 +29,7 @@ createdb -T template0 squirrel_restore_check
 pg_restore --exit-on-error --single-transaction --dbname=squirrel_restore_check "$archive"
 for db in squirrel squirrel_restore_check; do
   test "$(query "$db" "SELECT count(*) FROM inventory_movements WHERE tenant_id='compose-test' AND kind='receipt' AND quantity_milli=2000")" = 1
-  test "$(query "$db" "SELECT count(*) FROM user_accounts WHERE tenant_id='compose-test'")" = 1
+  test "$(query "$db" "SELECT count(*) FROM user_accounts WHERE tenant_id='compose-test'")" = 2
   query "$db" "BEGIN; SET LOCAL ROLE squirrel_runtime;
     SET LOCAL app.tenant_id='compose-test';
     SELECT 1 / CASE WHEN sum(on_hand_milli)=2000 AND bool_and(tenant_id='compose-test') THEN 1 ELSE 0 END FROM stock_balances;
@@ -74,7 +74,7 @@ test "$(query squirrel "SELECT current_user")" = squirrel_runtime
 test "$(query squirrel "SELECT count(*) FROM stock_balances")" = 0
 query squirrel "BEGIN;
   SET LOCAL app.tenant_id='compose-test';
-  SELECT 1 / CASE WHEN count(*)=1 THEN 1 ELSE 0 END FROM user_accounts;
+  SELECT 1 / CASE WHEN count(*)=2 THEN 1 ELSE 0 END FROM user_accounts;
   SELECT 1 / CASE WHEN count(*)=1 THEN 1 ELSE 0 END FROM inventory_movements WHERE kind='receipt' AND quantity_milli=2000;
   SELECT 1 / CASE WHEN sum(on_hand_milli)=2000 THEN 1 ELSE 0 END FROM stock_balances;
   SET LOCAL app.tenant_id='absent-test';

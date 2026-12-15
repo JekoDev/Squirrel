@@ -61,7 +61,24 @@ node scripts/backup-archive.mjs verify /backups/squirrel-01.sqbak
 node scripts/backup-archive.mjs open /backups/squirrel-01.sqbak /private/recovery.dump
 ```
 
-The original dump and opened file are plaintext. The archive utility validates bytes only. Restore into an isolated PostgreSQL target, revoke restored sessions and verify access, stock and worker delivery as in the [cutover drill](postgres-migrations.md#application-cutover-drill). Keep the original until the recovery test succeeds.
+The original dump and opened file are plaintext. The archive utility validates bytes only. Keep the original until the recovery test succeeds.
+
+### Replacing a lost PostgreSQL cluster
+
+Use the [application cutover drill](postgres-migrations.md#application-cutover-drill) as the reference for a replacement cluster. This procedure applies to a full PostgreSQL archive from the current schema. A routine update on the original volume does not need this step.
+
+1. Keep the source offline and isolate the replacement. Stop the API, worker and any other writers. Create the runtime role with fresh credentials before restoring the custom dump to an empty database. Restore with `pg_restore --exit-on-error --single-transaction`. Use the original authenticator encryption key for the replacement API.
+2. Verify the destination host, database and cluster identity independently against the replacement provisioned for recovery. Use `SELECT current_database(), system_identifier FROM pg_control_system();` on the intended target. The target cluster identifier must differ from the original. Never copy a value blindly from the current connection.
+3. Choose a new integer generation above **every generation ever used**, including work after the backup and previous recovery attempts. Keep that high-water mark with your external recovery log. Check `SELECT max(reset_generation) FROM public.tenants;` as a lower bound. The archive alone cannot establish the latest generation. Stop if the generation cannot be established.
+4. With the verified replacement database selected through libpq settings, run the following command as the maintenance administrator with full tenant visibility. Supply the verified cluster identifier and the new generation in the two shell variables. The script runs in one transaction. It rejects a mismatched cluster, pending workspace setup or a generation that fails the archive check. On failure keep the services stopped and investigate.
+
+```sh
+psql -X -v ON_ERROR_STOP=1 -v target_cluster="$RECOVERY_CLUSTER" \
+  -v recovery_generation="$RECOVERY_GENERATION" -f scripts/postgres-after-restore.sql
+```
+
+5. The [script](../scripts/postgres-after-restore.sql) revokes active sessions, clears saved recovery codes and changes the offline generation of initialized workspaces. Have users sign in again, replace their recovery codes and reconcile physical stock before recording work from obsolete queues. Review changes to accounts, access grants and MFA made after the backup before allowing access.
+6. Review events, background jobs and connector runs held as `RESTORE_REVIEW`. Compare external receipts before considering any replay. Check pending approvals, email drafts, schedules and external AI budgets against the latest records before reconnecting providers or starting workers. Keep outgoing connections disabled until reconciliation is complete. Test restricted accounts, MFA, stock and a new event through the replacement API before switching traffic.
 
 ## Format and limits
 

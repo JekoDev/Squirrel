@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { closeSync, copyFileSync, existsSync, mkdtempSync, openSync, readSync, rmSync, writeSync } from 'node:fs';
+import { closeSync, copyFileSync, existsSync, mkdtempSync, openSync, readFileSync, readSync, rmSync, writeSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -67,7 +67,7 @@ function recoverDump(source, original, dir) {
   return opened;
 }
 
-export async function verifyCutover({api, waitForApi, credentials, locationId, sku}) {
+export async function verifyCutover({api, waitForApi, credentials, warehouseId, locationId, sku}) {
   const env = process.env;
   assert.equal(env.SQUIRREL_TEST_COMPOSE_DISPOSABLE, 'true');
   assert.equal(env.SQUIRREL_TENANT_ID, 'compose-test');
@@ -90,7 +90,15 @@ export async function verifyCutover({api, waitForApi, credentials, locationId, s
   const {secret,proof} = await api('auth/authenticator',{action:'begin',currentPassword},200);
   await api('auth/authenticator',{action:'enable',currentPassword,proof,otp:authenticatorCode(secret,-1)},200);
   await api('auth/me');
-  original(['stop','worker','api']);
+  original(['stop','worker']);
+  const second=await api('warehouses',{code:'SECOND',name:'Second warehouse',timezone:'UTC'});
+  const bin=await api('locations',{warehouseId:second.id,code:'SECOND-IN',name:'Receiving',kind:'receiving'});
+  await api('warehouses',{code:'HIDDEN',name:'Private warehouse',timezone:'UTC'});
+  const operator={username:'warehouse.operator',password:randomKey().slice(0,32)};
+  await api('users',{...operator,displayName:'Warehouse operator',role:'operator',warehouseGrants:[
+    {warehouseId,accessLevel:'view'},{warehouseId:second.id,accessLevel:'edit'},
+  ]});
+  original(['stop','api']);
   const dir = mkdtempSync(join(tmpdir(),'squirrel-cutover-'));
   let started = false;
   try {
@@ -110,7 +118,33 @@ export async function verifyCutover({api, waitForApi, credentials, locationId, s
       rmSync(opened);
     }
     assert.equal(sql("SELECT count(*) FROM auth_sessions WHERE revoked_at IS NULL"),'1');
-    sql('UPDATE auth_sessions SET revoked_at=clock_timestamp() WHERE revoked_at IS NULL');
+    // Seed interrupted work only in the isolated copy. No external connector runs.
+    sql(`UPDATE user_accounts SET recovery_hash=repeat('a',64) WHERE username='admin';
+      INSERT INTO background_jobs(tenant_id,id,job_type,payload_json,idempotency_key,request_hash,
+        scheduled_at,available_at,created_at,updated_at)
+      VALUES ('compose-test','test-job','workflow.schedule.tick',
+        '{"workflowId":"w","eventId":"e","workflowVersion":1}','test-job',repeat('b',64),now(),now(),now(),now());
+      INSERT INTO connector_runs(tenant_id,id,connector_id,actor_id,request_json,request_hash,
+        idempotency_key,status,max_attempts,lease_owner,lease_expires_at,available_at,created_at,updated_at)
+      SELECT tenant_id,'test-run','c',id,
+        '{"direction":"outbound","tenantId":"compose-test","connectorId":"c","idempotencyKey":"recovery-run"}',
+        repeat('c',64),'recovery-run','processing',5,'previous-worker',now()+interval '1 hour',now(),now(),now()
+      FROM user_accounts WHERE username='admin'`);
+    const prepare=readFileSync('scripts/postgres-after-restore.sql','utf8');
+    const recover=(cluster,generation)=>replacement([...psql,'-v','target_cluster='+cluster,
+      '-v','recovery_generation='+generation],prepare);
+    assert.throws(()=>recover(sourceId,17));
+    assert.throws(()=>recover(destinationId,0));
+    assert.equal(sql("SELECT count(*) FROM auth_sessions WHERE revoked_at IS NULL"),'1');
+    const pending=Number(sql("SELECT count(*) FROM event_outbox WHERE status IN ('pending','processing')"));
+    assert.ok(pending>0);
+    recover(destinationId,17);
+    assert.throws(()=>recover(destinationId,17));
+    const held="SELECT count(*) FROM event_outbox WHERE status='dead_lettered' AND last_error='RESTORE_REVIEW'";
+    assert.equal(Number(sql(held)),pending);
+    assert.equal(sql("SELECT count(*) FROM user_accounts WHERE recovery_hash IS NOT NULL"),'0');
+    assert.equal(sql("SELECT count(*) FROM background_jobs WHERE id='test-job' AND status='dead_lettered' AND last_error='RESTORE_REVIEW'"),'1');
+    assert.equal(sql("SELECT count(*) FROM connector_runs WHERE id='test-run' AND status='dead_lettered' AND last_error_code='RESTORE_REVIEW' AND lease_owner IS NULL"),'1');
     replacement(['up','-d','--no-build','--wait','api']);
     await waitForApi();
     await api('auth/me',undefined,401);
@@ -120,7 +154,10 @@ export async function verifyCutover({api, waitForApi, credentials, locationId, s
     replacement(['up','-d','--no-build','--no-deps','--force-recreate','--wait','api']);
     await waitForApi();
     assert.equal((await api('auth/login',credentials,401)).error.code,'TOTP_REQUIRED');
-    await login(200);
+    assert.equal((await login(200)).user.generation,17);
+    const oldCount={sku,locationId,locationScanCode:'IN',lotId:sql('SELECT lot_id FROM lot_balances LIMIT 1'),
+      countedQuantity:'2',expectedBalanceVersion:1,reason:'Count from previous server'};
+    assert.equal((await api('counts',oldCount,409)).error.code,'OFFLINE_GENERATION_CHANGED');
     const trace = async lot => (await api('reports/recall-trace?sku='+sku+'&lotCode='+lot)).stockTotals;
     assert.equal((await trace('TEST')).onHand,'2');
     await api('receipts',{sku,locationId,locationScanCode:'IN',quantity:'3',lotCode:'RECOVERED'});
@@ -130,6 +167,14 @@ export async function verifyCutover({api, waitForApi, credentials, locationId, s
     replacement(['up','-d','--no-build','--no-deps','worker']);
     for (let i=0;i<30 && sql(event)!=='delivered';i++) await sleep(1000);
     assert.equal(sql(event),'delivered');
+    assert.equal((await api('auth/login',operator,200)).user.generation,17);
+    const visible=(await api('warehouses')).map(w=>[w.code,w.accessLevel]).sort();
+    assert.deepEqual(visible,[['SECOND','edit'],['WH','view']]);
+    const receipt={sku,quantity:'1',lotCode:'ACCESS'};
+    await api('receipts',{...receipt,locationId,locationScanCode:'IN'},403);
+    await api('receipts',{...receipt,locationId:bin.id,locationScanCode:bin.code});
+    assert.equal(Number(sql(held)),pending);
+    console.info('Recovery generation, stale count refusal, held events and restored warehouse permissions verified.');
     console.info('Replacement API, revoked session, wrong and restored MFA key, receipt and worker delivery verified.');
   } finally {
     try { rmSync(dir,{recursive:true,force:true}); }

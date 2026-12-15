@@ -56,6 +56,6 @@ if (process.argv.includes('--after-restart')) {
   console.info('Compose UI, bootstrap, login and receipt verified.');
   if (process.argv.includes('--cutover')) {
     const { verifyCutover } = await import('./test-postgres-cutover.mjs');
-    await verifyCutover({api, waitForApi, credentials, locationId:location.id, sku});
+    await verifyCutover({api, waitForApi, credentials, warehouseId:warehouse.id, locationId:location.id, sku});
   }
 }
