@@ -223,6 +223,34 @@ test('receiving queue tracks split receipts without sending notes or changing st
   assert.doesNotMatch(pageTwo.answer,/QUEUE-001/);
   assert.equal((await ask('Receiving queue page 21')).answer.match(/PAGE-\d+/g).length,1);
   assert.deepEqual((await ask('Receiving queue page 0')).usedTools,[]);
+  const load=async path=>{
+    const r=await app.inject('/api/v1/'+path);
+    assert.equal(r.statusCode,200,r.body);
+    return r.json();
+  };
+  const recent=await load('quality-inspections');
+  assert.equal(recent.length,100);
+  assert.ok(!recent.some(row=>row.lotCode==='QUEUE-001'));
+  const seen=new Set();
+  for(let page=1;page<=5;page++){
+    const result=await load('quality-inspections?page='+page+'&openOnly=true');
+    assert.equal(result.page,page);
+    assert.equal(result.hasMore,page<5);
+    assert.equal(result.items.length,page===5?2:25);
+    for(const row of result.items)seen.add(row.id);
+  }
+  assert.equal(seen.size,102);
+  assert.ok(seen.has(receipt.json().qualityInspectionId));
+  for(const name of ['quality-inspections','putaway-tasks']){
+    const result=await load(name+'?page=1&lotCode=QUEUE-001&openOnly=true');
+    assert.equal(result.items.length,1);
+    assert.equal(result.items[0].lotCode,'QUEUE-001');
+    assert.equal(result.hasMore,false);
+    assert.deepEqual((await load(name+'?page=1&lotCode=QUEUE')).items,[]);
+    for(const query of ['page=0','page=1&page=2','page=1&openOnly=maybe','page=1&lotCode=','page=1&warehouseId=other']){
+      assert.equal((await app.inject('/api/v1/'+name+'?'+query)).statusCode,400);
+    }
+  }
 });
 
 test('Brain handling markers stay local and require explicit, versioned confirmation',async t=>{

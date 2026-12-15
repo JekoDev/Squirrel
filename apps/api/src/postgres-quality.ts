@@ -1,3 +1,4 @@
+import {receivingLimit,type ReceivingPage} from './receiving-page.ts';
 import {receivingSql,queuePage,pageSize,type ReceivingRow} from './receiving-queue.ts';
 import { randomUUID } from 'node:crypto';
 import { PostgresAuditEventWriter, withPostgresTenantTransaction, type PostgresConnectionPool, type PostgresQueryClient } from '@squirrel/db';
@@ -26,7 +27,7 @@ const disposed = `EXISTS (SELECT 1 FROM public.quality_rejection_dispositions d
   JOIN public.movement_serial_units m ON m.tenant_id=d.tenant_id AND m.movement_id=d.inventory_movement_id
   WHERE d.tenant_id=u.tenant_id AND d.quality_inspection_id=u.quality_inspection_id AND m.serial_unit_id=u.serial_unit_id)`;
 
-async function inspections(client: Client, tenant: string, sites?: readonly string[], id?: string) {
+async function inspections(client: Client, tenant: string, sites?: readonly string[], id?: string,page?:ReceivingPage) {
   const data = await rows<Row & { units: QualityInspection['serialUnits'] }>(client, `SELECT q.*,p.sku,p.name AS product_name,
     b.lot_code,to_char(b.expiry_date,'YYYY-MM-DD') AS expiry_date,l.code AS receipt_location,h.code AS quarantine_location,
     COALESCE(po.order_number,o.order_number) AS order_number,COALESCE((SELECT sum(d.quantity_milli) FROM public.quality_rejection_dispositions d
@@ -44,11 +45,16 @@ async function inspections(client: Client, tenant: string, sites?: readonly stri
     LEFT JOIN public.customer_return_receipts r ON r.tenant_id=q.tenant_id AND r.quality_inspection_id=q.id
     LEFT JOIN public.orders o ON o.tenant_id=q.tenant_id AND o.id=r.order_id
     WHERE q.tenant_id=$1 AND ($2::text[] IS NULL OR l.warehouse_id=ANY($2)) AND ($3::text IS NULL OR q.id=$3)
-    ORDER BY q.created_at DESC,q.id DESC LIMIT 100`, [tenant,sites ?? null,id ?? null]);
+      AND ($4::text IS NULL OR b.lot_code=$4)
+      AND (NOT $5::boolean OR q.pending_milli>0 OR q.held_milli>0 OR q.rejected_milli>COALESCE((
+        SELECT SUM(d.quantity_milli) FROM public.quality_rejection_dispositions d
+        WHERE d.tenant_id=q.tenant_id AND d.quality_inspection_id=q.id),0))
+    ORDER BY q.created_at DESC,q.id DESC LIMIT $6 OFFSET $7`, [tenant,sites ?? null,id ?? null,
+      page?.lotCode??null,page?.openOnly??false,receivingLimit(page),page?.offset??0]);
   return data.map(r => qualityInspectionFromRow(dates(r),r.units ?? []));
 }
 
-async function tasks(client: Client, tenant: string, sites?: readonly string[], id?: string) {
+async function tasks(client: Client, tenant: string, sites?: readonly string[], id?: string,page?:ReceivingPage) {
   const data = await rows<Row & { units: string[] }>(client, `SELECT t.*,p.sku,p.name AS product_name,b.lot_code,
     to_char(b.expiry_date,'YYYY-MM-DD') AS expiry_date,l.code AS source_location,d.code AS suggested_destination,
     ARRAY(SELECT s.serial_number FROM public.putaway_task_serial_units u
@@ -59,7 +65,9 @@ async function tasks(client: Client, tenant: string, sites?: readonly string[], 
     JOIN public.locations l ON l.tenant_id=t.tenant_id AND l.id=t.source_location_id
     LEFT JOIN public.locations d ON d.tenant_id=t.tenant_id AND d.id=t.suggested_destination_id
     WHERE t.tenant_id=$1 AND ($2::text[] IS NULL OR l.warehouse_id=ANY($2)) AND ($3::text IS NULL OR t.id=$3)
-    ORDER BY (t.status='open') DESC,t.created_at DESC,t.id DESC LIMIT 100`, [tenant,sites ?? null,id ?? null]);
+      AND ($4::text IS NULL OR b.lot_code=$4) AND (NOT $5::boolean OR t.status='open')
+    ORDER BY (t.status='open') DESC,t.created_at DESC,t.id DESC LIMIT $6 OFFSET $7`, [tenant,sites ?? null,id ?? null,
+      page?.lotCode??null,page?.openOnly??false,receivingLimit(page),page?.offset??0]);
   return data.map(r => putawayTaskFromRow(dates(r),r.units));
 }
 
@@ -104,11 +112,11 @@ export class PostgresQualityRepository implements Pick<InventoryMutationReposito
       queuePage(await rows<ReceivingRow>(client,receivingSql('postgres'),[tenantId,sites,start,start+pageSize-1]),start));
   }
 
-  listQualityInspections(tenantId: string, sites?: readonly string[]) {
-    return withPostgresTenantTransaction(this.pool,tenantId,c => inspections(c,tenantId,sites));
+  listQualityInspections(tenantId: string, sites?: readonly string[],page?:ReceivingPage) {
+    return withPostgresTenantTransaction(this.pool,tenantId,c => inspections(c,tenantId,sites,undefined,page));
   }
-  listPutawayTasks(tenantId: string, sites?: readonly string[]) {
-    return withPostgresTenantTransaction(this.pool,tenantId,c => tasks(c,tenantId,sites));
+  listPutawayTasks(tenantId: string, sites?: readonly string[],page?:ReceivingPage) {
+    return withPostgresTenantTransaction(this.pool,tenantId,c => tasks(c,tenantId,sites,undefined,page));
   }
 
   private change<T, I extends Item>(context: Context, action: string, id: string, input: object,

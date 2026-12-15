@@ -268,9 +268,9 @@ Regenerate this file after changing the help catalog with `pnpm docs:guide`.
 
 **Access / Zugriff:** Administrators and warehouse managers with edit access can accept, hold or reject inspected quantities. Admins und Lagerleiter mit Bearbeitungszugriff können geprüfte Mengen freigeben, zurückstellen oder ablehnen.
 
-**English:** Open Receiving & putaway and review the Quality inspection section. Choose accept, hold or reject and provide the required quantity and reason. Held or rejected stock cannot be picked as available stock.
+**English:** Open Receiving & putaway and go to Quality inspection. Select Open only, then enter the exact lot code and choose Search or use Next for older receipts. Check the warehouse and SKU before accepting, holding or rejecting quantities. Scan the required locations and give a reason. Held or rejected stock cannot be picked.
 
-**Deutsch:** „Wareneingang & Einlagerung“ öffnen und den Bereich „Qualitätsprüfung“ prüfen. Freigeben, zurückstellen oder ablehnen und Menge sowie erforderliche Begründung angeben. Gesperrte oder abgelehnte Ware ist nicht kommissionierbar.
+**Deutsch:** Öffne „Wareneingang & Einlagerung“ und gehe zu „Qualitätsprüfung“. Wähle „Nur offene“. Gib die genaue Chargennummer ein und klicke auf „Suchen“ oder blättere mit „Weiter“ zu älteren Eingängen. Prüfe Lager und SKU, bevor du Mengen freigibst, zurückstellst oder ablehnst. Scanne die geforderten Lagerplätze und gib einen Grund an. Gesperrte oder abgelehnte Ware ist nicht kommissionierbar.
 
 **If access is denied / Bei fehlendem Zugriff:** Ask an administrator or warehouse manager with edit access to review the inspection. Bitte einen Admin oder Lagerleiter mit Bearbeitungszugriff, die Prüfung zu übernehmen.
 
@@ -288,9 +288,9 @@ Regenerate this file after changing the help catalog with `pnpm docs:guide`.
 
 **Access / Zugriff:** Users need edit access to the warehouse; only quality-accepted stock has a putaway task. Nutzer brauchen Bearbeitungszugriff auf das Lager; nur qualitätsfreigegebene Ware erhält einen Einlagerungsauftrag.
 
-**English:** Open Receiving & putaway and choose an open putaway task. Review the suggested destination, scan the source and destination location codes, then complete the quantity.
+**English:** Open Receiving & putaway. In Putaway tasks, search by exact lot code or choose Next for older tasks. Check the SKU and suggested destination, scan the source and destination location codes, then complete the quantity.
 
-**Deutsch:** „Wareneingang & Einlagerung“ öffnen und einen offenen Einlagerungsauftrag wählen. Ziel prüfen, Quell- und Ziellagerplatz scannen und die Menge buchen.
+**Deutsch:** Öffne „Wareneingang & Einlagerung“. Suche unter „Einlagerungsaufträge“ nach der genauen Chargennummer oder blättere mit „Weiter“ zu älteren Aufträgen. Prüfe SKU und Ziel, scanne Quell- und Ziellagerplatz und buche die Menge.
 
 **If access is denied / Bei fehlendem Zugriff:** Request edit access to the warehouse or ask its manager to complete the task. Frage Bearbeitungszugriff für das Lager an oder bitte den Lagerleiter, den Auftrag abzuschließen.
 

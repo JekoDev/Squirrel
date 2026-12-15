@@ -1,3 +1,4 @@
+import {receivingLimit,type ReceivingPage} from './receiving-page.ts';
 import {receivingSql,queuePage,pageSize,type ReceivingRow} from './receiving-queue.ts';
 import { sqliteTransaction } from '@squirrel/db';
 import { createHash, randomUUID } from 'node:crypto';
@@ -284,11 +285,11 @@ export type IdempotentResult<T> = { result: T; replayed: boolean };
 export interface InventoryMutationRepository {
   receive(context: InventoryMutationContext, input: ReceiptInput): Promise<IdempotentResult<ReceiptResult>>;
   receivePurchaseOrderLine(context: InventoryMutationContext, input: PurchaseOrderReceiptInput): Promise<IdempotentResult<PurchaseOrderReceiptResult>>;
-  listQualityInspections(tenantId: string, warehouseIds?: readonly string[]): Promise<QualityInspection[]>;
+  listQualityInspections(tenantId: string, warehouseIds?: readonly string[], page?:ReceivingPage): Promise<QualityInspection[]>;
   inspectQuality(context: InventoryMutationContext, inspectionId: string, input: InspectQualityInput): Promise<IdempotentResult<QualityInspectionResult>>;
   releaseQualityHold(context: InventoryMutationContext, inspectionId: string, input: ReleaseQualityHoldInput): Promise<IdempotentResult<QualityInspectionResult>>;
   disposeRejectedQuality(context: InventoryMutationContext, inspectionId: string, input: DisposeRejectedQualityInput): Promise<IdempotentResult<QualityInspectionResult>>;
-  listPutawayTasks(tenantId: string, warehouseIds?: readonly string[]): Promise<PutawayTask[]>;
+  listPutawayTasks(tenantId: string, warehouseIds?: readonly string[], page?:ReceivingPage): Promise<PutawayTask[]>;
   completePutawayTask(context: InventoryMutationContext, taskId: string, input: CompletePutawayInput): Promise<IdempotentResult<CompletePutawayResult>>;
   transfer(context: InventoryMutationContext, input: TransferInput): Promise<IdempotentResult<TransferResult>>;
   count(context: InventoryMutationContext, input: CycleCountInput): Promise<IdempotentResult<CycleCountResult>>;
@@ -1406,7 +1407,7 @@ export class SqliteInventoryMutationRepository implements InventoryMutationRepos
     return qualityInspectionFromRow(row, this.readQualitySerialUnits(tenantId, inspectionId));
   }
 
-  async listQualityInspections(tenantId: string, warehouseIds?: readonly string[]): Promise<QualityInspection[]> {
+  async listQualityInspections(tenantId: string, warehouseIds?: readonly string[], page?:ReceivingPage): Promise<QualityInspection[]> {
     if (warehouseIds?.length === 0) return [];
     const warehouseFilter = warehouseIds
       ? ` AND receipt_location.warehouse_id IN (${warehouseIds.map(() => '?').join(', ')})` : '';
@@ -1426,7 +1427,11 @@ export class SqliteInventoryMutationRepository implements InventoryMutationRepos
       LEFT JOIN purchase_orders po ON po.tenant_id = pr.tenant_id AND po.id = pr.purchase_order_id
       LEFT JOIN customer_return_receipts customer_return ON customer_return.tenant_id = qi.tenant_id AND customer_return.quality_inspection_id = qi.id
       LEFT JOIN orders return_order ON return_order.tenant_id = customer_return.tenant_id AND return_order.id = customer_return.order_id
-      WHERE qi.tenant_id = ?${warehouseFilter} ORDER BY qi.created_at DESC, qi.id DESC LIMIT 100`).all(tenantId, ...(warehouseIds ?? [])) as Row[];
+      WHERE qi.tenant_id = ?${warehouseFilter}
+        AND (? IS NULL OR lots.lot_code = ?)
+        AND (? = 0 OR qi.pending_milli>0 OR qi.held_milli>0 OR qi.rejected_milli>disposed_milli)
+      ORDER BY qi.created_at DESC, qi.id DESC LIMIT ? OFFSET ?`).all(tenantId, ...(warehouseIds ?? []),
+        page?.lotCode??null,page?.lotCode??null,Number(!!page?.openOnly),receivingLimit(page),page?.offset??0) as Row[];
     return rows.map((row) => qualityInspectionFromRow(row, this.readQualitySerialUnits(tenantId, String(row.id))));
   }
 
@@ -1445,7 +1450,7 @@ export class SqliteInventoryMutationRepository implements InventoryMutationRepos
     return putawayTaskFromRow(row, this.readPutawaySerialNumbers(tenantId, taskId));
   }
 
-  async listPutawayTasks(tenantId: string, warehouseIds?: readonly string[]): Promise<PutawayTask[]> {
+  async listPutawayTasks(tenantId: string, warehouseIds?: readonly string[], page?:ReceivingPage): Promise<PutawayTask[]> {
     if (warehouseIds?.length === 0) return [];
     const warehouseFilter = warehouseIds
       ? ` AND source.warehouse_id IN (${warehouseIds.map(() => '?').join(', ')})` : '';
@@ -1458,8 +1463,11 @@ export class SqliteInventoryMutationRepository implements InventoryMutationRepos
       JOIN lots ON lots.tenant_id = task.tenant_id AND lots.id = task.lot_id
       JOIN locations source ON source.tenant_id = task.tenant_id AND source.id = task.source_location_id
       LEFT JOIN locations destination ON destination.tenant_id = task.tenant_id AND destination.id = task.suggested_destination_id
-      WHERE task.tenant_id = ?${warehouseFilter} ORDER BY CASE task.status WHEN 'open' THEN 0 ELSE 1 END,
-        task.created_at DESC, task.id DESC LIMIT 100`).all(tenantId, ...(warehouseIds ?? [])) as Row[];
+      WHERE task.tenant_id = ?${warehouseFilter}
+        AND (? IS NULL OR lots.lot_code = ?) AND (? = 0 OR task.status='open')
+      ORDER BY CASE task.status WHEN 'open' THEN 0 ELSE 1 END,
+        task.created_at DESC, task.id DESC LIMIT ? OFFSET ?`).all(tenantId, ...(warehouseIds ?? []),
+          page?.lotCode??null,page?.lotCode??null,Number(!!page?.openOnly),receivingLimit(page),page?.offset??0) as Row[];
     return rows.map((row) => putawayTaskFromRow(row, this.readPutawaySerialNumbers(tenantId, String(row.id))));
   }
 

@@ -469,13 +469,19 @@ tbody tr:hover { background: #fafcf9; }
 .discrepancy-resolution-form { display: grid; grid-template-columns: repeat(2, minmax(130px, 1fr)) auto; align-items: end; gap: 6px; padding-top: 5px; border-top: 1px solid #edf0ec; }
 
 .quality-panel { margin-bottom: 17px; overflow: hidden; }
+.receiving-pages, .receiving-pages form, .receiving-pages label, .receiving-pager {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px; min-width: 0;
+}
+.receiving-pages { padding: 12px 16px; font-size: 13px; overflow-wrap: anywhere; }
+.receiving-pages input[type=search] { max-width: 100%; padding: 8px; border: 1px solid #879e9180; border-radius: 6px; color: inherit; background: transparent; }
+.receiving-pager { margin-inline-start: auto; }
 .quality-empty { padding: 0 17px 16px; }
 .quality-list { display: grid; gap: 8px; padding: 0 17px 17px; }
 .quality-card { display: grid; gap: 9px; padding: 11px 12px; border: 1px solid #e6ebe5; border-radius: 8px; background: #fff; }
 .quality-card-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .quality-card-header > div { display: grid; gap: 4px; min-width: 0; }
-.quality-card-header strong { overflow: hidden; color: #405047; font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
-.quality-card-header > div > span { color: #8d9990; font-size: 8px; }
+.quality-card-header strong { overflow-wrap: anywhere; color: #405047; font-size: 13px; }
+.quality-card-header > div > span { overflow-wrap: anywhere; color: #586b60; font-size: 12px; }
 .quality-status { flex: 0 0 auto; padding: 4px 7px; border-radius: 5px; background: #f2f4f1; color: #728076; font-size: 8px; white-space: nowrap; }
 .quality-status.pending { background: #fff4e3; color: #a9772e; }
 .quality-status.held { background: #f4edfa; color: #765d94; }

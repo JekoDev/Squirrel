@@ -78,7 +78,7 @@ test('Chrome verifies first-run sample choices, CSV onboarding, authenticator se
       if(!/^[a-f0-9]{64}$/.test(runKey))throw Error('Missing test run');
       const signalOptions={headers:{'x-test-run':runKey},cache:'no-store'};
     `;
-    for (const mode of ['storage-read','storage-clear','storage-marker','recovery','setup-empty','setup-samples','setup-reset-empty','setup-reset-samples','mandatory','authenticator','sessions','employees','reset','receiving','picking','tabs','generation','revoke','expiry']) {
+    for (const mode of ['storage-read','storage-clear','storage-marker','recovery','setup-empty','setup-samples','setup-reset-empty','setup-reset-samples','mandatory','authenticator','sessions','employees','reset','receiving-pages','receiving','picking','tabs','generation','revoke','expiry']) {
       const dbPath=join(dir,mode+'.sqlite');
       const recoveryPassword=mode==='recovery'?randomBytes(24).toString('hex'):'';
       const runKey=randomBytes(32).toString('hex');

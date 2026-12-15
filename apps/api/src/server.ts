@@ -1,6 +1,7 @@
 import {createBrainHistory,registerBrainHistory,sqliteHistory} from './brain-history.ts';
 import {registerAgentTools} from './agent-tools.ts';
 import {receivingTool} from './receiving-answer.ts';
+import {receivingPage} from './receiving-page.ts';
 import {receivingQuestion} from '../../../packages/domain/src/receiving-question.ts';
 import {encodeJson} from './json-response.ts';
 import {registerConfirmations,sqliteConfirmations} from './order-confirmations.ts';
@@ -2320,15 +2321,15 @@ export function registerQualityRoutes(app: FastifyInstance,
   inventoryMutations: Pick<InventoryMutationRepository, 'listQualityInspections' | 'listPutawayTasks' | 'inspectQuality'
     | 'releaseQualityHold' | 'disposeRejectedQuality' | 'completePutawayTask'>,
   warehouseAccess: Pick<WarehouseAccessRepository, 'accessibleWarehouseIds' | 'warehouseForLocation' | 'warehouseForInspection' | 'warehouseForPutawayTask'>) {
-  app.get('/api/v1/quality-inspections', async (request) => {
+  app.get<{Querystring:Record<string,unknown>}>('/api/v1/quality-inspections', async (request) => {
     const actor = principalFor(request);
     const allowed = await warehouseAccess.accessibleWarehouseIds(actor, 'view');
-    return inventoryMutations.listQualityInspections(actor.tenantId, [...allowed]);
+    return receivingPage(request.query,page=>inventoryMutations.listQualityInspections(actor.tenantId,[...allowed],page));
   });
-  app.get('/api/v1/putaway-tasks', async (request) => {
+  app.get<{Querystring:Record<string,unknown>}>('/api/v1/putaway-tasks', async (request) => {
     const actor = principalFor(request);
     const allowed = await warehouseAccess.accessibleWarehouseIds(actor, 'view');
-    return inventoryMutations.listPutawayTasks(actor.tenantId, [...allowed]);
+    return receivingPage(request.query,page=>inventoryMutations.listPutawayTasks(actor.tenantId,[...allowed],page));
   });
   app.post<{
     Params: { taskId: string };

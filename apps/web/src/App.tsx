@@ -1,3 +1,4 @@
+import {useReceivingPage} from './ReceivingPages.tsx';
 import { HandlingToolbar, Markers, PickMarkers, matchesHandling } from './Handling.tsx';
 import { lowStockProducts } from './stock-status.ts';
 import { DesktopLogin, PhoneApproval } from './QrLogin.tsx';
@@ -3677,6 +3678,8 @@ function ReceivingPage({ snapshot, t, locale, onAction, onReceive, onCompletePut
   canReceiveStock: boolean;
   canInspectQuality: boolean;
 }) {
+  const inspections=useReceivingPage('quality-inspections',snapshot.qualityInspections,locale);
+  const putaways=useReceivingPage('putaway-tasks',snapshot.putawayTasks,locale);
   const receivingLocations = snapshot.locations.filter((item) => item.kind === 'receiving'
     && canEditWarehouse(snapshot.warehouses, item.warehouseId));
   const movableLocations = snapshot.locations.filter((item) => ['receiving', 'storage', 'pick-face'].includes(item.kind)
@@ -3739,6 +3742,10 @@ function ReceivingPage({ snapshot, t, locale, onAction, onReceive, onCompletePut
     && canEditWarehouse(snapshot.warehouses, item.warehouseId));
   const warehouseForLocation = (locationId: string) => snapshot.locations.find((item) => item.id === locationId)?.warehouseId
     ?? snapshot.catalog?.locations.find((item) => item.id === locationId)?.warehouseId;
+  const warehouseCodeFor = (locationId:string) => {
+    const id=warehouseForLocation(locationId);
+    return snapshot.warehouses.find(site=>site.id===id)?.code;
+  };
   const receivingLocationsFor = (locationId: string) => receivingLocations.filter((item) => item.warehouseId === warehouseForLocation(locationId));
   const quarantineLocationsFor = (locationId: string) => quarantineLocations.filter((item) => item.warehouseId === warehouseForLocation(locationId));
   const transferDestinations = (sourceId: string, sku = transferSku) => {
@@ -4136,13 +4143,13 @@ function ReceivingPage({ snapshot, t, locale, onAction, onReceive, onCompletePut
     </section>
     <section className="panel quality-panel">
       <PanelHeader title={t('qualityTitle')} subtitle={t('qualitySubtitle')} />
-      {snapshot.qualityInspections.length === 0 ? <p className="empty-row quality-empty">{t('qualityEmpty')}</p> :
-        <div className="quality-list">{snapshot.qualityInspections.map((inspection) => {
+      {inspections.controls}
+      {inspections.items.length>0 && <div className="quality-list">{inspections.items.map((inspection) => {
           const draft = qualityDraftFor(inspection);
           const releaseDraft = releaseDraftFor(inspection);
           return <article className="quality-card" key={inspection.id}>
             <header className="quality-card-header">
-              <div><strong>{inspection.sku} · {inspection.productName}</strong>
+              <div><strong>{warehouseCodeFor(inspection.receiptLocationId)??'—'} · {inspection.sku} · {inspection.productName}</strong>
                 <span>{inspection.orderNumber ? `${inspection.orderNumber} · ` : ''}{inspection.lotCode}{inspection.expiryDate ? ` · ${t('expiryDate')}: ${inspection.expiryDate}` : ''}</span>
               </div>
               <span className={`quality-status ${inspection.status}`}>{qualityStatusLabel(inspection.status)}</span>
@@ -4207,14 +4214,13 @@ function ReceivingPage({ snapshot, t, locale, onAction, onReceive, onCompletePut
     </section>
     <section className="panel putaway-task-panel">
       <PanelHeader title={t('putawayTasksTitle')} subtitle={t('putawayTasksSubtitle')} />
-      {snapshot.putawayTasks.filter((task) => task.status === 'open').length === 0
-        ? <p className="empty-row quality-empty">{t('putawayTasksEmpty')}</p>
-        : <div className="quality-list">{snapshot.putawayTasks.filter((task) => task.status === 'open').map((task) => {
+      {putaways.controls}
+      {putaways.items.length>0 && <div className="quality-list">{putaways.items.map((task) => {
           const draft = putawayDraftFor(task);
           const destinations = putawayDestinations(task);
           return <article className="quality-card" key={task.id}>
             <header className="quality-card-header">
-              <div><strong>{task.sku} · {task.productName}</strong>
+              <div><strong>{warehouseCodeFor(task.sourceLocationId)??'—'} · {task.sku} · {task.productName}</strong>
                 <span>{task.lotCode}{task.expiryDate ? ` · ${t('expiryDate')}: ${task.expiryDate}` : ''} · {task.sourceLocation}</span>
               </div>
               <span className={`quality-status ${task.expired ? 'rejected' : 'pending'}`}>{t('putawayRemaining')}: {task.remaining}</span>

@@ -2223,6 +2223,14 @@ async function verifyStockReads({app,post,catalog,runtimePool,context,admin,lead
       return items;
     };
     const eastQueue=await queue(lead);
+    for(const [headers,expected] of [[lead,1],[picker,0]]){
+      for(const path of ['quality-inspections','putaway-tasks']){
+        const r=await server.inject({headers,url:'/api/v1/'+path+'?page=1&lotCode=DASH-IN&openOnly=true'});
+        assert.equal(r.statusCode,200,r.body);
+        assert.equal(r.json().items.length,path==='quality-inspections'?expected:0,r.body);
+        assert.equal(r.json().hasMore,false);
+      }
+    }
     assert.ok(eastQueue.some(item=>item.lot==='DASH-IN'&&item.quantity==='1'),JSON.stringify(eastQueue));
     assert.ok(!(await queue(picker)).some(item=>item.lot==='DASH-IN'));
     assert.ok(eastRows.some(row=>row.location===receiving.code && row.onHand==='1'));

@@ -89,6 +89,44 @@ async function ask(value, count,local=true) {
   await until(()=>document.querySelectorAll('.assistant-message.assistant').length===count);
   return Array.from(document.querySelectorAll('.assistant-message.assistant')).at(-1).textContent;
 }
+async function verifyReceivingPages(){
+  stage='seed receipts outside the recent snapshot';
+  const site=(await api('warehouses')).find(row=>row.id==='warehouse-main');
+  for(let i=0;i<102;i++){
+    const receipt=await api('receipts',{sku:'MOSS-001',locationId:'loc-receiving',locationScanCode:'RCV-01',
+      quantity:'1',lotCode:'PAGE/'+i});
+    if(i!==0)await api('quality-inspections/'+receipt.qualityInspectionId+'/inspect',{
+      acceptedQuantity:'1',heldQuantity:'0',rejectedQuantity:'0',reason:'Incoming sample accepted',sourceLocationScanCode:'RCV-01'});
+  }
+  await openApp();
+  Array.from(document.querySelectorAll('.nav-item')).find(item=>item.textContent.includes('Receiving')).click();
+  for(const [panel,lot] of [['.quality-panel','PAGE/0'],['.putaway-task-panel','PAGE/1']]){
+    stage='page and find exact lot in '+panel;
+    const select=selector=>document.querySelector(panel+' '+selector);
+    await until(()=>select('.receiving-pager button:last-child:enabled'));
+    check(document.querySelectorAll(panel+' .quality-card').length===25);
+    select('.receiving-pager button:last-child').click();
+    await until(()=>select('.receiving-pager [role=status]')?.textContent==='Page 2');
+    const input=select('.receiving-pages input[type=search]');
+    fill(input,lot);
+    await pause(80);
+    input.form.requestSubmit();
+    await until(()=>document.querySelectorAll(panel+' .quality-card').length===1 && select('.quality-card').textContent.includes(lot));
+    check(select('.quality-card-header strong').textContent.startsWith(site.code+' · MOSS-001'));
+    check(!select('.receiving-pager'));
+  }
+  stage='approve oldest pending inspection from exact search';
+  const form=document.querySelector('.quality-form');
+  fill(form.querySelector('.quality-reason-field input'),'Verified oldest receipt');
+  fill(form.querySelector('.camera-scan-control input'),'RCV-01');
+  await pause(80);
+  form.requestSubmit();
+  await until(()=>document.querySelector('.quality-panel .quality-card')?.textContent.includes('Verified oldest receipt'));
+  document.querySelector('.quality-panel input[type=checkbox]').click();
+  await until(()=>document.querySelector('.quality-panel [role=status]')?.textContent==='No matches.');
+  check((await api('putaway-tasks?page=1&lotCode=PAGE%2F0&openOnly=true')).items.length===1);
+}
+
 async function verifyPick() {
   stage='prepare assigned serial pick';
   const sku='SERIAL-CHROME', serialNumbers=['CHROME-SN-1'], quantity='1';
@@ -706,6 +744,7 @@ async function verify() {
     check((await api('users')).length===3);
     return;
   }
+  if (scenario==='receiving-pages') return verifyReceivingPages();
   if (scenario==='picking') return verifyPick();
   const supplier=await api('suppliers',{name:'Offline Supply'});
   const order=await api('purchase-orders',{supplierId:supplier.id,warehouseId:'warehouse-main',lines:[{sku:'MOSS-001',quantity:'5'}]});
