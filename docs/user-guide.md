@@ -364,6 +364,16 @@ Regenerate this file after changing the help catalog with `pnpm docs:guide`.
 
 **If access is denied / Bei fehlendem Zugriff:** Sign in with an account that has inventory view access. Melde dich mit einem Konto an, das Bestands-Leserechte hat.
 
+## Sign out on a shared device / Auf einem gemeinsam genutzten Gerät abmelden
+
+**Access / Zugriff:** Anyone signed in. The server must be reachable. Alle angemeldeten Personen. Der Server muss erreichbar sein.
+
+**English:** Reconnect and check the queue in every tab. Sync unsent work first. Choose Sign out at the bottom of the navigation menu. Cancel to keep pending tasks. If local cleanup fails, you can still end the server session. Wait for confirmation and keep the device private. Restore storage access and sign in again to finish cleanup, which deletes unsent tasks. If cleanup could not be scheduled, clear site data before reuse. This also discards unsent work.
+
+**Deutsch:** Verbinde dich wieder und prüfe die Warteschlange in allen Tabs. Synchronisiere offene Vorgänge zuerst. Wähle unten im Menü Abmelden. Mit Abbrechen bleiben ausstehende Vorgänge erhalten. Scheitert die lokale Bereinigung, kannst du trotzdem die Serversitzung beenden. Warte auf die Bestätigung und gib das Gerät noch nicht weiter. Behebe das Speicherproblem und melde dich erneut an. Die Bereinigung löscht ungesendete Vorgänge. Konnte sie nicht vorgemerkt werden, lösche vor der nächsten Nutzung die Websitedaten. Auch dabei gehen ungesendete Vorgänge verloren.
+
+**If access is denied / Bei fehlendem Zugriff:** Keep the device private and ask an administrator to revoke the session. Gib das Gerät nicht weiter und bitte einen Admin, die Sitzung zu widerrufen.
+
 ## Work while offline / Offline weiterarbeiten
 
 **Access / Zugriff:** Offline commands are limited to cached data and tasks assigned or accessible to the signed-in user. Offline-Befehle sind auf Cache-Daten sowie dem Nutzer zugewiesene oder zugängliche Aufgaben begrenzt.

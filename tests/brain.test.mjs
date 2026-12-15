@@ -91,6 +91,15 @@ test('journal help identifies order access and distinguishes download from posti
   }
 });
 
+test('shared device help distinguishes server logout from local cleanup',()=>{
+  for(const query of ['abmelden','offline-speicher','shared device','sign out']){
+    const [guide]=searchSquirrelHelp(query);
+    assert.equal(guide.id,'shared-device-logout');
+    assert.match(guide.instruction.de,/löscht ungesendete Vorgänge/);
+    assert.match(guide.instruction.en,/keep the device private/);
+  }
+});
+
 test('curated offline help documents partial putaway and server confirmation', () => {
   const guides = searchSquirrelHelp('offline putaway einlagerung');
   assert.equal(guides[0].id, 'offline');

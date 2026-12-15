@@ -78,7 +78,7 @@ test('Chrome verifies first-run sample choices, CSV onboarding, authenticator se
       if(!/^[a-f0-9]{64}$/.test(runKey))throw Error('Missing test run');
       const signalOptions={headers:{'x-test-run':runKey},cache:'no-store'};
     `;
-    for (const mode of ['recovery','setup-empty','setup-samples','setup-reset-empty','setup-reset-samples','mandatory','authenticator','sessions','employees','reset','receiving','picking','tabs','generation','revoke','expiry']) {
+    for (const mode of ['storage-read','storage-clear','storage-marker','recovery','setup-empty','setup-samples','setup-reset-empty','setup-reset-samples','mandatory','authenticator','sessions','employees','reset','receiving','picking','tabs','generation','revoke','expiry']) {
       const dbPath=join(dir,mode+'.sqlite');
       const recoveryPassword=mode==='recovery'?randomBytes(24).toString('hex'):'';
       const runKey=randomBytes(32).toString('hex');
@@ -111,7 +111,7 @@ test('Chrome verifies first-run sample choices, CSV onboarding, authenticator se
         const receipt=await sqliteTransaction(db,()=>issueSqliteSetup(db,{tenantId,generation:1,dir}));
         resetCode=JSON.parse(await readFile(receipt.file,'utf8')).code;
       }
-      const driver=['tabs','generation','recovery','revoke','expiry'].includes(mode)?script:receiving;
+      const driver=mode.startsWith('storage-')||['tabs','generation','recovery','revoke','expiry'].includes(mode)?script:receiving;
       await writeFile(join(webRoot,'check.js'),driverGuard+driver.replaceAll('__ENTRY__',entry)
         .replace('__SCENARIO__',mode).replace('__TEST_PASSWORD__',recoveryPassword).replace('__RESET_TEST_CODE__',resetCode));
       const {promise,resolve,reject}=Promise.withResolvers();
@@ -157,6 +157,10 @@ test('Chrome verifies first-run sample choices, CSV onboarding, authenticator se
         assert.equal((await app.inject('/signal.txt?result=passed')).statusCode,403);
         assert.equal((await app.inject('/signal.txt?restore')).statusCode,403);
         await runChrome(join(dir,'profile-'+mode),origin+'/check.html#'+runKey,promise,reject);
+        if(mode.startsWith('storage-')){
+          assert.equal(trace.filter(url=>url==='/api/v1/auth/logout').length,1);
+          assert.equal(countScopes.length,0);
+        }
         if(mode==='reset'){
           assert.equal(db.prepare('SELECT count(*) n FROM user_accounts').get().n,0);
           assert.equal(db.prepare('SELECT generation FROM pending_reset_setup').get().generation,1);

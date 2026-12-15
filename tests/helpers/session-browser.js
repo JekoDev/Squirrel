@@ -40,8 +40,9 @@ async function verify() {
     await until(async()=> (await records()).join()==='1,1,0');
     return;
   }
+  const password=mode==='recovery'?recoveryPassword:crypto.randomUUID();
   const response = await fetch('/api/v1/auth/bootstrap',{method:'POST',headers:{'content-type':'application/json'},
-    body:JSON.stringify({username:'tester',displayName:'Session Test',password:mode==='recovery'?recoveryPassword:crypto.randomUUID()})});
+    body:JSON.stringify({username:'tester',displayName:'Session Test',password})});
   if (!response.ok) { stage+=' '+response.status+' '+(await response.json()).error?.code; throw new Error(stage); }
   if (mode==='expiry') await fetch('/signal.txt?shorten',signalOptions);
   stage = 'authenticated shell';
@@ -49,13 +50,15 @@ async function verify() {
   await until(()=>document.querySelector('.app-shell') && document.querySelector('.sidebar'));
   stage = 'encrypted snapshot';
   await until(async()=> (await records()).join()==='1,1,0');
-  if (mode==='tabs') {
-    stage='provision viewer without warehouse access';
+  if (mode==='tabs'||mode.startsWith('storage-')) {
     const viewerPassword=crypto.randomUUID();
-    const created=await fetch('/api/v1/users',{method:'POST',
-      headers:{'content-type':'application/json','x-csrf-token':(await response.json()).csrfToken},
-      body:JSON.stringify({username:'next.viewer',displayName:'Second Viewer',password:viewerPassword,role:'viewer',warehouseGrants:[]})});
-    if (created.status!==201) throw new Error(stage);
+    if(mode==='tabs'){
+      stage='provision viewer without warehouse access';
+      const created=await fetch('/api/v1/users',{method:'POST',
+        headers:{'content-type':'application/json','x-csrf-token':(await response.json()).csrfToken},
+        body:JSON.stringify({username:'next.viewer',displayName:'Second Viewer',password:viewerPassword,role:'viewer',warehouseGrants:[]})});
+      if (created.status!==201) throw new Error(stage);
+    }
     stage='second tab online';
     const other=window.open('/','squirrel-shared-session');
     await until(()=>other.document.querySelector('.sign-out-button'));
@@ -74,6 +77,11 @@ async function verify() {
     await wait(150);
     form.requestSubmit();
     await until(async()=> (await records()).join()==='1,1,1');
+    if(mode.startsWith('storage-')){
+      other.close();
+      await checkDeferredLogout(password);
+      return;
+    }
     stage='logout must warn about a count queued in the other tab';
     const confirmations=[];
     window.confirm=message=>{confirmations.push(message);return confirmations.length===2;};
@@ -114,6 +122,67 @@ async function verify() {
   }
   const realFetch=await queueCount('12');
   await checkOutage(mode,realFetch);
+}
+async function checkDeferredLogout(password){
+  const marker='squirrel.offline.pending-cleanup.v1';
+  const setItem=Storage.prototype.setItem;
+  if(mode==='storage-marker'){
+    Storage.prototype.setItem=function(key,value){
+      if(key===marker)throw new DOMException('Storage full','QuotaExceededError');
+      return setItem.call(this,key,value);
+    };
+  }
+  const original=IDBDatabase.prototype.transaction;
+  IDBDatabase.prototype.transaction=function(stores,access,...args){
+    if(this.name==='squirrel-browser-cache'&&(mode==='storage-read'?access==='readonly':access==='readwrite')){
+      throw new DOMException('Storage unavailable','InvalidStateError');
+    }
+    return original.call(this,stores,access,...args);
+  };
+  let prompts=0;
+  window.confirm=message=>{
+    if(message.endsWith('1'))return true;
+    if(!/server session|Serversitzung/i.test(message))throw Error(stage);
+    return ++prompts>1;
+  };
+  stage=mode+' cancel keeps the server session';
+  document.querySelector('.sign-out-button').click();
+  await until(()=>prompts===1);
+  if(!(await fetch('/api/v1/auth/me')).ok)throw Error(stage);
+  stage=mode+' failed network logout must not claim success';
+  const realFetch=window.fetch;
+  window.fetch=(url,options)=>String(url).endsWith('/auth/logout')?
+    Promise.reject(new TypeError('Test connection lost')):realFetch(url,options);
+  document.querySelector('.sign-out-button').click();
+  await until(()=>document.querySelector('.notice-error'));
+  window.fetch=realFetch;
+  if(!(await fetch('/api/v1/auth/me')).ok||!sessionStorage.getItem('squirrel.offline.session.v1'))throw Error(stage);
+  stage=mode+' confirmed server logout blocks local access';
+  document.querySelector('.sign-out-button').click();
+  await until(()=>document.querySelector('.auth-screen-login .auth-error'));
+  if(prompts!==3||(await fetch('/api/v1/auth/me')).status!==401)throw Error(stage);
+  if(sessionStorage.getItem('squirrel.offline.session.v1')||
+    localStorage.getItem('squirrel.offline.identity-blocked.v1')!=='1')throw Error(stage);
+  if(mode==='storage-marker'){
+    if(!/site data|Websitedaten/i.test(document.querySelector('.auth-error').textContent))throw Error(stage);
+  }else if(!JSON.parse(localStorage.getItem(marker)).some(scope=>scope.purge))throw Error(stage);
+  Storage.prototype.setItem=setItem;
+  IDBDatabase.prototype.transaction=original;
+  stage=mode+' pending records retained until cleanup';
+  if((await records()).join()!=='1,1,1')throw Error(stage);
+  stage=mode+' same account must clean up before resuming';
+  const form=document.querySelector('.auth-form');
+  for(const [selector,value] of [['input[autocomplete=username]','tester'],['input[type=password]',password]]){
+    const field=form.querySelector(selector);
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(field,value);
+    field.dispatchEvent(new Event('input',{bubbles:true}));
+  }
+  await wait(100);
+  form.requestSubmit();
+  await until(()=>document.querySelector('.sign-out-button'));
+  await until(async()=> (await records()).join()==='1,1,0');
+  if(localStorage.getItem('squirrel.offline.pending-cleanup.v1')||
+    localStorage.getItem('squirrel.offline.identity-blocked.v1'))throw Error(stage);
 }
 async function queueCount(quantity){
   stage = 'queue during outage';

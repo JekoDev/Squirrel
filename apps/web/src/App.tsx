@@ -334,6 +334,10 @@ function readPendingOfflineCleanupScopes(): PendingCleanup[] {
   } catch { return []; }
 }
 
+// A quota error can prevent persisting the cleanup marker even while this tab
+// remains open. Never resume its old outbox on an immediate same-account login.
+let deferredLogout: PendingCleanup | undefined;
+
 function rememberOfflineScopesForCleanup(scopes: readonly PendingCleanup[]): void {
   const pending = new Map<string, PendingCleanup>();
   for (const scope of [...readPendingOfflineCleanupScopes(), ...scopes]) {
@@ -369,6 +373,7 @@ function saveOfflineIdentity(tenantId: string, user: AuthUser, expiresAt: string
     const sharedScope = readActiveOfflineScope();
     if (sharedScope) previousScopes.set(`${sharedScope.tenantId}\u0000${sharedScope.userId}`, sharedScope);
     const pendingCleanup = readPendingOfflineCleanupScopes();
+    if(deferredLogout)pendingCleanup.push(deferredLogout);
     for (const pendingScope of pendingCleanup) {
       previousScopes.set(`${pendingScope.tenantId}\u0000${pendingScope.userId}`, pendingScope);
     }
@@ -387,6 +392,7 @@ function saveOfflineIdentity(tenantId: string, user: AuthUser, expiresAt: string
         throw new OfflineIdentityCleanupError();
       }
     }
+    deferredLogout=undefined;
     try {
       await prepareOfflineStorage(tenantId,offlineOwner(user));
     } catch {
@@ -1073,22 +1079,23 @@ export function App() {
         return;
       }
       setCsrfToken(liveSession.csrfToken, liveSession.user.generation ?? 0);
-      let review;
-      try {
-        review = await reviewOfflineLogout(tenantId,offlineOwner(currentUser));
-      } catch {
-        setError(t('offlineIdentityCleanupFailed'));
-        return;
-      }
-      if (offlineStorageFailed || review.unreadable) {
+      const owner=offlineOwner(currentUser);
+      const confirmDeferredCleanup=()=>window.confirm(locale==='de'
+        ? 'Der Browser kann den Offline-Speicher nicht prüfen oder löschen. Nur die Serversitzung beenden? Lokale Daten können auf dem Gerät bleiben. Beim nächsten Zugriff auf den Speicher werden auch ungesendete Vorgänge gelöscht. Gib das Gerät bis zur Bereinigung nicht weiter.'
+        : 'The browser cannot check or clear offline storage. End the server session anyway? Local data may remain on this device. Cleanup will delete unsent tasks when storage is available again. Keep the device private until cleanup succeeds.');
+      const review=await reviewOfflineLogout(tenantId,owner).catch(()=>null);
+      if (!review) {
+        if (!confirmDeferredCleanup()) return;
+      } else if (offlineStorageFailed || review.unreadable) {
         if (!window.confirm(locale === 'de'
           ? 'Der Offline-Speicher konnte nicht vollständig gelesen werden. Abmelden löscht auch ungelesene lokale Vorgänge. Trotzdem abmelden?'
           : 'Offline storage could not be fully read. Signing out will also delete unread local tasks. Sign out anyway?')) return;
       } else if (review.pending && !window.confirm(t('offlineLogoutWarning')+'\n\n'+review.pending)) return;
       await withSessionTransition(async () => {
         setError('');
+        let deferred=!review;
         try {
-          await clearOfflineUserData(tenantId, offlineOwner(currentUser), review);
+          if(review)await clearOfflineUserData(tenantId,owner,review);
         } catch (issue) {
           if (issue instanceof OfflineQueueChangedError) {
             setError(locale === 'de'
@@ -1096,12 +1103,19 @@ export function App() {
               : 'The offline queue changed. Check pending tasks before signing out again.');
             return;
           }
-          setGlobalOfflineBlock();
-          setError(t('offlineIdentityCleanupFailed'));
-          return;
+          if(!confirmDeferredCleanup())return;
+          deferred=true;
         }
         const clearLocalSession = async () => {
-          clearOfflineIdentity();
+          let cleanupRecorded=true;
+          if(deferred){
+            // A confirmed server logout must not re-enable the old cache on same-user login.
+            deferredLogout={tenantId,userId:owner,purge:true};
+            rememberOfflineScopesForCleanup([deferredLogout]);
+            cleanupRecorded=readPendingOfflineCleanupScopes().some(item=>item.purge&&matchesOfflineScope(item,{tenantId,userId:owner}));
+            try {sessionStorage.removeItem(OFFLINE_SESSION_KEY);} catch { /* Block restoration below. */ }
+            setGlobalOfflineBlock();
+          } else clearOfflineIdentity();
           setCsrfToken('');
           setCurrentUser(null);
           setSnapshot(null);
@@ -1115,7 +1129,12 @@ export function App() {
           setOfflineMode(false);
           setConnectionState('checking');
           setAuthMode('login');
-          setAuthError('');
+          setAuthError(!cleanupRecorded ? (locale==='de'
+            ? 'Serversitzung beendet. Der Browser konnte die Bereinigung nicht vormerken. Gib das Gerät nicht weiter. Lösche die Websitedaten vor der nächsten Nutzung. Dabei gehen ungesendete Vorgänge verloren.'
+            : 'Server session ended. The browser could not schedule cleanup. Keep the device private. Clear site data before using it again. This will discard unsent tasks.')
+            : deferred ? (locale==='de'
+            ? 'Serversitzung beendet. Lokale Daten können noch auf dem Gerät liegen. Behebe das Speicherproblem und melde dich erneut an, bevor du das Gerät weitergibst.'
+            : 'Server session ended. Local data may remain on this device. Restore storage access and sign in again before sharing this device.') : '');
           setAuthInvalidCredentials(false);
           setLoginTransition(false);
           setPage('overview');

@@ -299,6 +299,17 @@ export const squirrelHelpGuides: readonly BrainHelpGuide[] = [
     denied: { en: 'Sign in with an account that has inventory view access.', de: 'Melde dich mit einem Konto an, das Bestands-Leserechte hat.' },
   },
   {
+    id:'shared-device-logout', permission:'stock.read',
+    keywords:['sign out','log out','logout','shared device','offline storage','unsent tasks','abmelden','abmeldung','gemeinsames gerät','offline-speicher','ungesendete vorgänge'],
+    title:{en:'Sign out on a shared device',de:'Auf einem gemeinsam genutzten Gerät abmelden'},
+    audience:{en:'Anyone signed in. The server must be reachable.',de:'Alle angemeldeten Personen. Der Server muss erreichbar sein.'},
+    instruction:{
+      en:'Reconnect and check the queue in every tab. Sync unsent work first. Choose Sign out at the bottom of the navigation menu. Cancel to keep pending tasks. If local cleanup fails, you can still end the server session. Wait for confirmation and keep the device private. Restore storage access and sign in again to finish cleanup, which deletes unsent tasks. If cleanup could not be scheduled, clear site data before reuse. This also discards unsent work.',
+      de:'Verbinde dich wieder und prüfe die Warteschlange in allen Tabs. Synchronisiere offene Vorgänge zuerst. Wähle unten im Menü Abmelden. Mit Abbrechen bleiben ausstehende Vorgänge erhalten. Scheitert die lokale Bereinigung, kannst du trotzdem die Serversitzung beenden. Warte auf die Bestätigung und gib das Gerät noch nicht weiter. Behebe das Speicherproblem und melde dich erneut an. Die Bereinigung löscht ungesendete Vorgänge. Konnte sie nicht vorgemerkt werden, lösche vor der nächsten Nutzung die Websitedaten. Auch dabei gehen ungesendete Vorgänge verloren.',
+    },
+    denied:{en:'Keep the device private and ask an administrator to revoke the session.',de:'Gib das Gerät nicht weiter und bitte einen Admin, die Sitzung zu widerrufen.'},
+  },
+  {
     id: 'offline', permission: 'stock.read',
     keywords: ['offline', 'no internet', 'sync', 'queue', 'server unavailable', 'putaway', 'put away', 'putaway task', 'einlagern', 'einlagerung', 'ohne internet', 'synchronisieren', 'warteschlange', 'nicht erreichbar'],
     title: { en: 'Work while offline', de: 'Offline weiterarbeiten' },

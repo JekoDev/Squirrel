@@ -1770,6 +1770,7 @@ test('help provides local bilingual instructions scoped to the signed-in role',a
   assert.equal(searchGuides(guides,'Etikettenbogen')[0].id,'barcode-labels');
   assert.equal(searchGuides(guides,'zerbrechlich')[0].id,'handling-markers');
   assert.equal(searchGuides(guides,'Beispieldaten')[0].id,'initial-samples');
+  assert.equal(searchGuides(guides,'Wie kann ich mich abmelden?')[0].id,'shared-device-logout');
   assert.deepEqual(searchGuides(guides,'nosuchword'),[]);
   assert.equal((await app.inject('/api/v1/help?locale=zz')).statusCode,400);
   const credentials={username:'help.viewer',password:crypto.randomUUID()};
@@ -1779,6 +1780,10 @@ test('help provides local bilingual instructions scoped to the signed-in role',a
   const headers={cookie:login.headers['set-cookie'].split(';')[0]};
   const viewer=await app.rawInject({url:'/api/v1/help?locale=en',headers});
   assert.equal(viewer.statusCode,200);
+  const [logout]=searchGuides(viewer.json(),'Sign out on shared device');
+  assert.equal(logout.id,'shared-device-logout');
+  assert.equal(logout.allowed,true);
+  assert.match(logout.instruction,/unsent tasks/);
   const [restricted]=searchGuides(viewer.json(),'How do I add a user?');
   assert.equal(restricted.id,'users');
   assert.equal(restricted.allowed,false);
