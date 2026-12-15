@@ -10,6 +10,14 @@ export type BrainHelpGuide = {
 
 export const squirrelHelpGuides: readonly BrainHelpGuide[] = [
   {
+    id:'product-names',permission:'users.manage',
+    keywords:['Doppelte Artikelnamen','Duplikate verbieten','Artikelnamen sperren','duplicate product names','prevent duplicate titles'],
+    title:{en:'Control duplicate product names',de:'Doppelte Artikelnamen zulassen oder sperren'},
+    audience:{en:'Workspace administrators.',de:'Administratoren des Arbeitsbereichs.'},
+    instruction:{en:'Open Catalog and turn off Allow duplicate product names. New products, imports and renames must then use a unique name, including against archived products. Existing duplicates remain editable. Turn it back on for warnings only.',de:'Öffne Stammdaten und entferne den Haken bei „Doppelte Artikelnamen zulassen“. Beim Anlegen, Importieren und Umbenennen müssen Namen dann eindeutig sein. Auch archivierte Artikel zählen mit. Bestehende Duplikate bleiben bearbeitbar. Setze den Haken wieder, wenn eine Warnung genügt.'},
+    denied:{en:'Ask a workspace administrator to change this setting.',de:'Bitte einen Administrator, diese Einstellung zu ändern.'},
+  },
+  {
     id:'agent-reviews', permission:'catalog.manage',
     keywords:['agent drafts','agent approval','review agent drafts','agentenentwürfe','agenten freigabe','agentenvorschlag'],
     title:{en:'Review an agent draft',de:'Agentenentwurf prüfen'},

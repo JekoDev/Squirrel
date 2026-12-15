@@ -30,6 +30,7 @@ GRANT SELECT, INSERT, DELETE ON
   public.background_jobs,
   public.brain_remote_quotas,
   public.qr_login_settings,
+  public.product_name_settings,
   public.brain_external_history,
   public.reorder_schedules,
   public.catalog_import_idempotency,

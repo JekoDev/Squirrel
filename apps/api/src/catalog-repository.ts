@@ -1,4 +1,6 @@
 import {changeNote,noteTable,type Note,type NoteUpdate} from './context-note.ts';
+import {checkProductName,importNameCheck,readNamePolicy} from './product-names.ts';
+import {productNameKey,type ProductNamePolicy} from '../../../packages/domain/src/product-name.ts';
 import { changeHandling } from './handling.ts';
 import type { Handling, MarkerUpdate } from '../../../packages/domain/src/handling.ts';
 import { configuredTaxProfile, readTaxProfile, type TaxProfile } from './tax-profile.ts';
@@ -36,7 +38,7 @@ export type CatalogSnapshot = { warehouses: Warehouse[]; products: CatalogProduc
 export type ProductListItem = { id: string; sku: string; name: string; category: string; uom: string; barcode: string | null; internalBarcode: string | null; tags: string[]; unit_volume_cm3: number | null; sale_price_minor: number | null; tax_rate_bps: number | null; tracking_mode: ProductTrackingMode; rotation_policy: ProductRotationPolicy; reorder_point_milli: number; safety_stock_milli: number; max_stock_milli: number | null };
 export type CatalogProductSearchResult = Pick<ProductListItem, 'sku' | 'name' | 'category' | 'uom'>;
 export type ProductImportCandidate = { rowNumber: number; input: CreateProductInput };
-export type ProductIdentity = { sku: string; barcode: string | null };
+export type ProductIdentity = { sku: string; name:string; barcode: string | null };
 export type IdempotentCatalogImport = { result: CatalogProduct[]; replayed: boolean };
 export type LocationListItem = {
   id: string; code: string; name: string; kind: string; warehouseId: string; warehouseCode: string;
@@ -57,6 +59,8 @@ export interface CatalogRepository {
   productSkuExists(tenantId: string, sku: string): Promise<boolean>;
   internalBarcodeExists(tenantId: string, barcode: string): Promise<boolean>;
   listProductIdentities(tenantId: string): Promise<ProductIdentity[]>;
+  namePolicy(tenantId:string):Promise<ProductNamePolicy>;
+  setNamePolicy(context:CatalogContext,input:ProductNamePolicy):Promise<ProductNamePolicy>;
   createProduct(context: CatalogContext, input: CreateProductInput): Promise<CatalogProduct>;
   /** The optional callback must write through the same database transaction as the catalog import. */
   importProducts(
@@ -268,8 +272,36 @@ export class SqliteCatalogRepository implements CatalogRepository {
   }
 
   async listProductIdentities(tenantId: string): Promise<ProductIdentity[]> {
-    return (this.db.prepare('SELECT sku, barcode FROM products WHERE tenant_id = ? ORDER BY sku').all(tenantId) as Row[])
-      .map((row) => ({ sku: String(row.sku), barcode: row.barcode === null ? null : String(row.barcode) }));
+    return (this.db.prepare('SELECT sku, name, barcode FROM products WHERE tenant_id = ? ORDER BY sku').all(tenantId) as Row[])
+      .map((row) => ({ sku: String(row.sku), name:String(row.name), barcode: row.barcode === null ? null : String(row.barcode) }));
+  }
+
+  private policy(tenant:string){
+    return readNamePolicy(this.db.prepare('SELECT allow_duplicates,revision FROM product_name_settings WHERE tenant_id=?').get(tenant));
+  }
+
+  async namePolicy(tenant:string){
+    return sqliteTransaction(this.db,async()=>this.policy(tenant),'read-snapshot');
+  }
+
+  async setNamePolicy({tenantId,actorId}:CatalogContext,input:ProductNamePolicy){
+    return this.transaction(async()=>{
+      const current=this.policy(tenantId);
+      if(current.revision!==input.revision)throw new DomainError('NAME_POLICY_CHANGED','Reload the catalog settings.',409);
+      if(current.allowDuplicates===input.allowDuplicates)return current;
+      const revision=randomUUID();
+      this.db.prepare(`INSERT INTO product_name_settings(tenant_id,allow_duplicates,revision) VALUES(?,?,?)
+        ON CONFLICT(tenant_id) DO UPDATE SET allow_duplicates=excluded.allow_duplicates,revision=excluded.revision`)
+        .run(tenantId,Number(input.allowDuplicates),revision);
+      await this.auditEvents.append({tenantId,actorId,action:'catalog.product.name_policy',resourceType:'tenant',resourceId:tenantId,
+        details:{before:current.allowDuplicates,allowDuplicates:input.allowDuplicates},occurredAt:isoNow()});
+      return {...input,revision};
+    });
+  }
+
+  private checkName(tenant:string,name:string){
+    if(!this.policy(tenant).allowDuplicates)
+      checkProductName(name,this.db.prepare('SELECT name FROM products WHERE tenant_id=?').iterate(tenant));
   }
 
   async importProducts(
@@ -306,7 +338,8 @@ export class SqliteCatalogRepository implements CatalogRepository {
         return imported;
       }
 
-      const skuRows = this.db.prepare('SELECT sku FROM products WHERE tenant_id = ?').all(context.tenantId) as Row[];
+      const skuRows = this.db.prepare('SELECT sku,name FROM products WHERE tenant_id = ?').all(context.tenantId) as Row[];
+      const checkName=this.policy(context.tenantId).allowDuplicates?null:importNameCheck(skuRows);
       const barcodeRows = this.db.prepare('SELECT barcode FROM products WHERE tenant_id = ? AND barcode IS NOT NULL').all(context.tenantId) as Row[];
       const existingSkus = new Set(skuRows.map((row) => String(row.sku).toUpperCase()));
       const existingBarcodes = new Set(barcodeRows.map((row) => String(row.barcode)));
@@ -314,6 +347,8 @@ export class SqliteCatalogRepository implements CatalogRepository {
       const seenBarcodes = new Map<string, number>();
       const conflicts: string[] = [];
       for (const { rowNumber, input } of rows) {
+        const issue=checkName?.(input.name,rowNumber);
+        if(issue)conflicts.push('row '+rowNumber+': '+issue);
         const sku = input.sku.trim().toUpperCase();
         const barcode = input.barcode?.trim() || null;
         if (existingSkus.has(sku)) conflicts.push(`row ${rowNumber}: SKU ${sku} already exists.`);
@@ -370,6 +405,7 @@ export class SqliteCatalogRepository implements CatalogRepository {
     return this.transaction(async () => {
       const sku = input.sku.trim().toUpperCase();
       const name = input.name.trim();
+      this.checkName(context.tenantId,name);
       const category = input.category.trim();
       const uom = input.uom.trim();
       const barcode = normalizedBarcode(input.barcode);
@@ -471,6 +507,7 @@ export class SqliteCatalogRepository implements CatalogRepository {
       if (!current) throw new DomainError('PRODUCT_NOT_FOUND', 'Product was not found.', 404);
       if (Number(current.version) !== input.version) throw new DomainError('CATALOG_VERSION_CONFLICT', 'This product changed. Reload it before saving.', 409);
       const name = input.name === undefined ? String(current.name) : input.name.trim();
+      if(productNameKey(name)!==productNameKey(String(current.name)))this.checkName(context.tenantId,name);
       const category = input.category === undefined ? String(current.category) : input.category.trim();
       const barcode = input.barcode === undefined ? (current.barcode === null ? null : String(current.barcode)) : normalizedBarcode(input.barcode);
       const currentInternalBarcode = current.internal_barcode === null ? null : String(current.internal_barcode);

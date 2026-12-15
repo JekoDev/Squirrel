@@ -67,7 +67,8 @@ export type CatalogLocation = {
   id: string; code: string; name: string; kind: string; warehouseId: string; warehouseCode: string; parentId: string | null;
   path: string; depth: number; hasChildren: boolean; capacityCm3: number | null; active: boolean; version: number;
 };
-export type Catalog = { warehouses: Warehouse[]; products: CatalogProduct[]; locations: CatalogLocation[]; canManageSharedCatalog?: boolean };
+export type Catalog = { warehouses: Warehouse[]; products: CatalogProduct[]; locations: CatalogLocation[]; canManageSharedCatalog?: boolean;
+  productNamePolicy?:import('../../../packages/domain/src/product-name.ts').ProductNamePolicy };
 export type Supplier = { id: string; name: string; email: string | null; phone: string | null; active: boolean; version: number; createdAt: string };
 export type ProductSupplierInput = {
   supplierId: string; supplierSku?: string | null; unitCost?: string | null; currencyCode?: string;

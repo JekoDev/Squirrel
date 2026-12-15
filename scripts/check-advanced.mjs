@@ -49,6 +49,27 @@ async function check(mobile){
     assert.ok(await submit(create).isVisible());
     assert.match(await toggle(create).innerText(),mobile?/Erweiterte Einstellungen/:/Advanced settings/);
     const basics=create.locator(':scope > label input');
+    const title=basics.nth(1);
+    const sample=await page.locator('.catalog-edit-form .product-title-field input').first().inputValue();
+    const prefix=sample.slice(0,3);
+    await title.fill(prefix);
+    const option=create.locator('[role=option]').first();
+    const proposed=await option.locator('strong').innerText();
+    if(mobile)await option.tap();
+    else {await title.press('ArrowDown');await title.press('Enter');}
+    assert.equal(await title.inputValue(),proposed);
+    await create.locator('.product-title-warning').waitFor();
+    assert.ok(await title.evaluate(e=>e.validity.valid));
+    const allow=page.locator('.catalog-title-policy input');
+    const save=page.waitForResponse(r=>r.url().endsWith('/admin/product-names'));
+    if(mobile)await allow.tap();else await allow.press('Space');
+    assert.equal((await save).status(),200);
+    await create.locator('[aria-invalid=true]').waitFor();
+    assert.equal(await title.evaluate(e=>e.validity.valid),false);
+    await title.fill(prefix);
+    await title.press('Tab');
+    assert.equal(await title.inputValue(),prefix);
+    assert.ok(await title.evaluate(e=>e.validity.valid));
     for (const [index,value] of ['ADV-42','Fern pot','Ceramics'].entries()) await basics.nth(index).fill(value);
     await activate(toggle(create));
     const safety=extra(create).locator('input[type=number]').first();

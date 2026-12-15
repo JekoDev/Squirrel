@@ -14,6 +14,16 @@ Frag Brain zum Beispiel **Wo kann ich einen Nutzer hinzufügen?**. Mit **Hilfe:*
 
 Regenerate this file after changing the help catalog with `pnpm docs:guide`.
 
+## Control duplicate product names / Doppelte Artikelnamen zulassen oder sperren
+
+**Access / Zugriff:** Workspace administrators. Administratoren des Arbeitsbereichs.
+
+**English:** Open Catalog and turn off Allow duplicate product names. New products, imports and renames must then use a unique name, including against archived products. Existing duplicates remain editable. Turn it back on for warnings only.
+
+**Deutsch:** Öffne Stammdaten und entferne den Haken bei „Doppelte Artikelnamen zulassen“. Beim Anlegen, Importieren und Umbenennen müssen Namen dann eindeutig sein. Auch archivierte Artikel zählen mit. Bestehende Duplikate bleiben bearbeitbar. Setze den Haken wieder, wenn eine Warnung genügt.
+
+**If access is denied / Bei fehlendem Zugriff:** Ask a workspace administrator to change this setting. Bitte einen Administrator, diese Einstellung zu ändern.
+
 ## Review an agent draft / Agentenentwurf prüfen
 
 **Access / Zugriff:** Users with catalog management and edit access to all warehouses. Stammdatenverwaltung mit Schreibrecht für alle Lager.

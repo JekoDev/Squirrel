@@ -757,6 +757,14 @@ export function registerHandlingRoute(app: FastifyInstance, catalogRepository: C
 
 export function registerProductImportRoutes(app: FastifyInstance, connectorRuns: (tenant: string) => ConnectorRunRepository,
   catalogRepository: CatalogRepository, warehouseAccess: Pick<WarehouseAccessRepository, 'requireAllWarehouseAccess'>) {
+  app.put<{Body:{allowDuplicates:boolean;revision:string}}>('/api/v1/admin/product-names',{
+    schema:{body:{type:'object',additionalProperties:false,required:['allowDuplicates','revision'],properties:{
+      allowDuplicates:{type:'boolean'},revision:{type:'string',minLength:1,maxLength:36},
+    }}},
+  },async request=>{
+    const actor=principalFor(request);
+    return catalogRepository.setNamePolicy({tenantId:actor.tenantId,actorId:actor.id},request.body);
+  });
   const productImportBodySchema = {
     type: 'object', additionalProperties: false, required: ['format', 'content'],
     properties: {
@@ -766,7 +774,8 @@ export function registerProductImportRoutes(app: FastifyInstance, connectorRuns:
   } as const;
   const productImportPreview = async (tenantId: string, format: ProductImportFormat, content: string) => {
     const parsed = parseProductImport(format, content);
-    const rows = appendCatalogConflicts(parsed.rows, await catalogRepository.listProductIdentities(tenantId));
+    const rows = appendCatalogConflicts(parsed.rows, await catalogRepository.listProductIdentities(tenantId),
+      (await catalogRepository.namePolicy(tenantId)).allowDuplicates);
     const validRows = rows.filter((row) => row.issues.length === 0 && row.input).length;
     return {
       valid: parsed.fileIssues.length === 0 && validRows === rows.length && rows.length > 0,
@@ -4355,6 +4364,7 @@ function assembleServer(options: ServerOptions, tenantId: string, moduleRegistry
     const allWarehouseIds = catalog.warehouses.map((warehouse) => warehouse.id);
     return {
       ...catalog,
+      productNamePolicy:await catalogRepository.namePolicy(actor.tenantId),
       canManageSharedCatalog: actor.role === 'admin'
         || (allWarehouseIds.length > 0 && allWarehouseIds.every((warehouseId) => levels.get(warehouseId) === 'edit')),
       warehouses: catalog.warehouses.flatMap((warehouse) => {

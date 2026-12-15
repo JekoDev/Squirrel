@@ -76,6 +76,7 @@ const routePermissions: Record<string, string> = {
   'POST /api/v1/dashboard/layout/publish': 'dashboard.manage',
   'POST /api/v1/dashboard/layout/restore/:revisionId': 'dashboard.manage',
   'GET /api/v1/catalog': 'catalog.manage',
+  'PUT /api/v1/admin/product-names': 'users.manage',
   'GET /api/v1/products': 'stock.read',
   'GET /api/v1/bridge/products/export': 'stock.read',
   'GET /api/v1/customers': 'orders.read',

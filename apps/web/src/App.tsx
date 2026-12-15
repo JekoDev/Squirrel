@@ -1,5 +1,6 @@
 import {editableTasks,stockWarehouses} from './offline-sync.ts';
 import {useReceivingPage} from './ReceivingPages.tsx';
+import {indexTitles,ProductName} from './ProductName.tsx';
 import { HandlingToolbar, Markers, PickMarkers, matchesHandling } from './Handling.tsx';
 import { lowStockProducts } from './stock-status.ts';
 import { DesktopLogin, PhoneApproval, QrLoginSettings } from './QrLogin.tsx';
@@ -516,6 +517,7 @@ const icons: Record<Page, ReactNode> = {
 };
 
 const helpTargets:Record<string,Page>={
+  'product-names':'catalog',
   'qr-settings':'account',
   'order-confirmation':'orders',
   'brain-history':'assistant',
@@ -2645,6 +2647,10 @@ function CatalogPage({ catalog, suppliers, isCatalogAdmin, canManageSharedData, 
   onAction: (action: () => Promise<unknown>, success: string) => Promise<boolean>;
 }) {
   const [showArchived,setShowArchived]=useState(false);
+  const names=useMemo(()=>indexTitles(catalog.products),[catalog.products]);
+  const policy=catalog.productNamePolicy;
+  const strict=policy?.allowDuplicates===false;
+  const [savingPolicy,setSavingPolicy]=useState(false);
   const [purging,setPurging]=useState(false);
   const [sku, setSku] = useState('');
   const [productName, setProductName] = useState('');
@@ -2809,6 +2815,17 @@ function CatalogPage({ catalog, suppliers, isCatalogAdmin, canManageSharedData, 
     <div className="catalog-grid">
       <section className="panel catalog-panel">
         <PanelHeader title={t('products')} subtitle={t('productsSubtitle')} />
+        {isCatalogAdmin&&policy&&<label className="catalog-title-policy">
+          <input type="checkbox" checked={!strict} disabled={savingPolicy} onChange={event=>{
+            const allowDuplicates=event.target.checked;
+            setSavingPolicy(true);
+            void onAction(()=>put('/admin/product-names',{allowDuplicates,revision:policy.revision}),
+              locale==='de'?'Einstellung für Artikelnamen gespeichert.':'Product name setting saved.').finally(()=>setSavingPolicy(false));
+          }}/>
+          <span>{locale==='de'?'Doppelte Artikelnamen zulassen':'Allow duplicate product names'}
+            <small>{locale==='de'?'Gilt für den gesamten Arbeitsbereich, auch bei Importen. Bestehende Artikel bleiben erhalten.':'Applies to this workspace, including imports. Existing products are kept.'}</small>
+          </span>
+        </label>}
         <button type="button" className="button button-secondary catalog-archive" aria-pressed={showArchived}
           onClick={()=>setShowArchived(!showArchived)}>
           {showArchived?t('products'):t('archivedProducts')} · {catalog.products.filter(p=>p.active===showArchived).length}
@@ -2878,7 +2895,8 @@ function CatalogPage({ catalog, suppliers, isCatalogAdmin, canManageSharedData, 
                   });
                 });
               }}>
-                <label>{t('productName')}<input value={draft.name} onChange={(event) => setProductEdits((state) => ({ ...state, [item.id]: { ...draft, name: event.target.value } }))} maxLength={120} required /></label>
+                <ProductName label={t('productName')} current={item} value={draft.name} names={names} strict={strict} de={locale==='de'}
+                  onChange={name=>setProductEdits(state=>({...state,[item.id]:{...draft,name}}))}/>
                 <label>{t('category')}<input value={draft.category} onChange={(event) => setProductEdits((state) => ({ ...state, [item.id]: { ...draft, category: event.target.value } }))} maxLength={80} required /></label>
                 <label>{t('productTags')}<input value={draft.tags} onChange={(event) => setProductEdits((state) => ({ ...state, [item.id]: { ...draft, tags: event.target.value } }))} maxLength={819} /><small>{t('productTagsHint')}</small></label>
                 <label>{t('reorderPoint')}<input type="number" min="0" step="0.001" value={draft.reorderPoint} onChange={(event) => setProductEdits((state) => ({ ...state, [item.id]: { ...draft, reorderPoint: event.target.value } }))} required /></label>
@@ -2960,7 +2978,7 @@ function CatalogPage({ catalog, suppliers, isCatalogAdmin, canManageSharedData, 
           <h3>{t('addProduct')}</h3>
           <form className="catalog-create-form" onSubmit={submitProduct}>
             <label>{t('sku')}<input value={sku} onChange={(event) => setSku(event.target.value)} maxLength={48} pattern="[A-Za-z0-9][A-Za-z0-9._\/\-]{0,47}" required /></label>
-            <label>{t('productName')}<input value={productName} onChange={(event) => setProductName(event.target.value)} maxLength={120} required /></label>
+            <ProductName label={t('productName')} value={productName} names={names} strict={strict} de={locale==='de'} onChange={setProductName}/>
             <label>{t('category')}<input value={category} onChange={(event) => setCategory(event.target.value)} maxLength={80} required /></label>
             <label>{t('productTags')}<input value={productTags} onChange={(event) => setProductTags(event.target.value)} maxLength={819} /><small>{t('productTagsHint')}</small></label>
             <label>{t('unit')}<input value={uom} onChange={(event) => setUom(event.target.value)} maxLength={16} pattern="[A-Za-z0-9._\-]+" required /></label>

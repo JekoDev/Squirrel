@@ -58,6 +58,63 @@
         }
       }
     },
+    "/api/v1/admin/product-names": {
+      "put": {
+        "operationId": "put_admin_product_names",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "session": [],
+            "csrf": []
+          }
+        ],
+        "x-squirrel-permission": "users.manage",
+        "x-squirrel-roles": [
+          "admin"
+        ],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "allowDuplicates",
+                  "revision"
+                ],
+                "properties": {
+                  "allowDuplicates": {
+                    "type": "boolean"
+                  },
+                  "revision": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 36
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Successful response. See the API reference for operation-specific results.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/api/v1/admin/qr-login": {
       "get": {
         "operationId": "get_admin_qr_login",

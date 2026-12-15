@@ -1,4 +1,5 @@
 import type { CreateProductInput, ProductListItem } from './catalog-repository.ts';
+import {importNameCheck} from './product-names.ts';
 import { normalizeProductTags, parseStockTarget } from './catalog-repository.ts';
 
 export type ProductImportFormat = 'csv' | 'json';
@@ -237,8 +238,10 @@ export function parseProductImport(format: ProductImportFormat, source: string):
 
 export function appendCatalogConflicts(
   rows: ProductImportRow[],
-  existingProducts: Array<{ sku: string; barcode: string | null }>,
+  existingProducts: Array<{ sku: string; name:string; barcode: string | null }>,
+  allowDuplicates=true,
 ): ProductImportRow[] {
+  const checkName=allowDuplicates?null:importNameCheck(existingProducts);
   const existingSkus = new Set(existingProducts.map((product) => product.sku.toUpperCase()));
   const existingBarcodes = new Set(existingProducts.flatMap((product) => product.barcode ? [product.barcode] : []));
   const seenSkus = new Map<string, number>();
@@ -246,6 +249,8 @@ export function appendCatalogConflicts(
   return rows.map((row) => {
     if (!row.input) return row;
     const issues = [...row.issues];
+    const nameIssue=checkName?.(row.input.name,row.rowNumber);
+    if(nameIssue)issues.push(nameIssue);
     const sku = row.input.sku.toUpperCase();
     if (existingSkus.has(sku)) issues.push('sku: already exists in the catalog.');
     const firstSkuRow = seenSkus.get(sku);

@@ -233,7 +233,7 @@ test('PostgreSQL auth adapter enforces tenant RLS with a least-privilege runtime
       WHERE n.nspname = 'public' AND c.relname = ANY($1::text[])
       GROUP BY c.relname, c.relrowsecurity, c.relforcerowsecurity`, [[
       'tenants', 'user_accounts', 'warehouses', 'auth_sessions', 'user_warehouse_access', 'pending_reset_setup','workspace_reset_log',
-      'qr_login_settings','reorder_schedules','brain_remote_quotas','brain_external_history','message_deliveries','order_confirmations','tenant_brain_remote_selection','user_messages',
+      'product_name_settings','qr_login_settings','reorder_schedules','brain_remote_quotas','brain_external_history','message_deliveries','order_confirmations','tenant_brain_remote_selection','user_messages',
       'login_rate_limits', 'audit_log', 'event_outbox', 'warehouse_access_requests', 'products',
       'locations', 'stock_balances', 'catalog_import_idempotency', 'lots', 'lot_balances', 'inventory_movements',
       'serial_units', 'movement_serial_units', 'tenant_brain_provider_settings',
@@ -244,7 +244,7 @@ test('PostgreSQL auth adapter enforces tenant RLS with a least-privilege runtime
       'putaway_tasks','putaway_task_serial_units','quality_rejection_dispositions','cycle_count_adjustments','cycle_count_decisions',
       'suppliers','product_suppliers','purchase_orders','purchase_order_lines','purchase_receipt_lines','purchase_order_discrepancies','advance_shipment_notices','advance_shipment_notice_lines','background_jobs','dashboard_layout_state','dashboard_layout_revisions','tenant_modules','connector_staging_commits','connector_runs','connector_staging_batches','connector_staging_rows','workflow_runs','workflow_step_runs','workflow_approvals','workflow_notifications','workflow_definitions','workflow_definition_versions',
     ]]);
-    assert.equal(protectedTables.rows.length, 73);
+    assert.equal(protectedTables.rows.length, 74);
     for (const table of protectedTables.rows) {
       assert.equal(table.relrowsecurity, true, `${table.relname} must enable RLS.`);
       assert.equal(table.relforcerowsecurity, true, `${table.relname} must force RLS for its owner.`);
@@ -510,7 +510,14 @@ test('PostgreSQL auth adapter enforces tenant RLS with a least-privilege runtime
     const catalog = new PostgresCatalogRepository(runtimePool);
     const catalogAdmin = { tenantId: tenantA, actorId: 'user-a' };
     const catalogTenantBAdmin = { tenantId: tenantB, actorId: 'user-b' };
-    const unused=await catalog.createProduct(catalogAdmin,{sku:'PG-UNUSED',name:'Unused',category:'Test',uom:'pcs',reorderPoint:'0'});
+    const strictNames=await catalog.setNamePolicy(catalogAdmin,{allowDuplicates:false,revision:'initial'});
+    assert.equal((await catalog.namePolicy(tenantB)).allowDuplicates,true);
+    const attempts=await Promise.allSettled(['PG-UNUSED','PG-UNUSED2'].map(sku=>
+      catalog.createProduct(catalogAdmin,{sku,name:'Unused',category:'Test',uom:'pcs',reorderPoint:'0'})));
+    assert.equal(attempts.filter(x=>x.status==='fulfilled').length,1);
+    assert.equal(attempts.find(x=>x.status==='rejected').reason.code,'PRODUCT_NAME_EXISTS');
+    const unused=attempts.find(x=>x.status==='fulfilled').value;
+    await catalog.setNamePolicy(catalogAdmin,{...strictNames,allowDuplicates:true});
     await assert.rejects(catalog.purgeProduct(catalogAdmin,unused.id,unused.version,unused.sku),{code:'PRODUCT_PURGE_CONFLICT'});
     const archived=await catalog.updateProduct(catalogAdmin,unused.id,{version:unused.version,active:false});
     await assert.rejects(catalog.purgeProduct({...catalogAdmin,actorId:'manager-a'},unused.id,archived.version,unused.sku),{code:'PRODUCT_PURGE_CONFLICT'});

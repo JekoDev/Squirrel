@@ -429,6 +429,11 @@ export function createDatabase(path: string, initialData: 'demo' | 'wizard' = 'd
     CREATE INDEX IF NOT EXISTS message_sent_idx ON user_messages(tenant_id,sender_id,sent_at,id);
   `);
   db.exec(`
+    CREATE TABLE IF NOT EXISTS product_name_settings (
+      tenant_id TEXT PRIMARY KEY REFERENCES tenants(id),
+      allow_duplicates INTEGER NOT NULL CHECK(allow_duplicates IN (0,1)),
+      revision TEXT NOT NULL CHECK(length(revision)=36)
+    ) STRICT;
     CREATE TABLE IF NOT EXISTS qr_login_settings (
       tenant_id TEXT PRIMARY KEY REFERENCES tenants(id),
       enabled INTEGER NOT NULL CHECK(enabled IN (0,1)),

@@ -1,4 +1,6 @@
 import {changeNote,noteTable,type NoteUpdate} from './context-note.ts';
+import {checkProductName,importNameCheck,readNamePolicy} from './product-names.ts';
+import {productNameKey,type ProductNamePolicy} from '../../../packages/domain/src/product-name.ts';
 import { changeHandling } from './handling.ts';
 import type { MarkerUpdate } from '../../../packages/domain/src/handling.ts';
 import { configuredTaxProfile, readTaxProfile, type TaxProfile } from './tax-profile.ts';
@@ -284,10 +286,42 @@ export class PostgresCatalogRepository implements CatalogRepository {
   }
 
   async listProductIdentities(tenantId: string): Promise<ProductIdentity[]> {
-    return withPostgresTenantTransaction(this.pool, tenantId, async (client) => rowsFromResult(await client.query(`SELECT sku, barcode FROM public.products
+    return withPostgresTenantTransaction(this.pool, tenantId, async (client) => rowsFromResult(await client.query(`SELECT sku, name, barcode FROM public.products
       WHERE tenant_id = $1 ORDER BY sku COLLATE "C"`, [tenantId])).map((row) => ({
-      sku: pgString(row, 'sku'), barcode: row.barcode === null ? null : pgString(row, 'barcode'),
+      sku: pgString(row, 'sku'), name:pgString(row,'name'), barcode: row.barcode === null ? null : pgString(row, 'barcode'),
     })));
+  }
+
+  private async policy(client:PostgresQueryClient,tenant:string,lock=false){
+    // Serialize policy edits and title writes even before the first settings row exists.
+    if(lock)await client.query('SELECT pg_advisory_xact_lock($1::bigint)',[
+      createHash('sha256').update('squirrel:product-name:'+tenant).digest().readBigInt64BE(0).toString()]);
+    return readNamePolicy(rowsFromResult(await client.query(
+      'SELECT allow_duplicates,revision FROM public.product_name_settings WHERE tenant_id=$1',[tenant]))[0]);
+  }
+
+  async namePolicy(tenant:string){
+    return withPostgresTenantTransaction(this.pool,tenant,client=>this.policy(client,tenant));
+  }
+
+  async setNamePolicy(context:CatalogContext,input:ProductNamePolicy){
+    return this.tx(context,async client=>{
+      const current=await this.policy(client,context.tenantId,true);
+      if(current.revision!==input.revision)throw new DomainError('NAME_POLICY_CHANGED','Reload the catalog settings.',409);
+      if(current.allowDuplicates===input.allowDuplicates)return current;
+      const revision=randomUUID();
+      await client.query(`INSERT INTO public.product_name_settings(tenant_id,allow_duplicates,revision) VALUES($1,$2,$3)
+        ON CONFLICT(tenant_id) DO UPDATE SET allow_duplicates=excluded.allow_duplicates,revision=excluded.revision`,
+        [context.tenantId,input.allowDuplicates,revision]);
+      await this.audit(client,context,'catalog.product.name_policy','tenant',context.tenantId,
+        {before:current.allowDuplicates,allowDuplicates:input.allowDuplicates});
+      return {...input,revision};
+    });
+  }
+
+  private async checkName(client:PostgresQueryClient,tenant:string,name:string){
+    if(!(await this.policy(client,tenant,true)).allowDuplicates)
+      checkProductName(name,rowsFromResult(await client.query('SELECT name FROM public.products WHERE tenant_id=$1',[tenant])));
   }
 
   async createProduct(context: CatalogContext, input: CreateProductInput): Promise<CatalogProduct> {
@@ -295,6 +329,7 @@ export class PostgresCatalogRepository implements CatalogRepository {
       return await this.tx(context, async (client) => {
         const sku = input.sku.trim().toUpperCase();
         const name = input.name.trim();
+        await this.checkName(client,context.tenantId,name);
         const category = input.category.trim();
         const uom = input.uom.trim();
         const barcode = normalizedBarcode(input.barcode);
@@ -361,14 +396,18 @@ export class PostgresCatalogRepository implements CatalogRepository {
           return imported;
         }
 
-        const existingSkus = new Set(rowsFromResult(await client.query('SELECT sku FROM public.products WHERE tenant_id = $1', [context.tenantId]))
-          .map((row) => String(row.sku).toUpperCase()));
+        const policy=await this.policy(client,context.tenantId,true);
+        const products=rowsFromResult(await client.query('SELECT sku,name FROM public.products WHERE tenant_id = $1', [context.tenantId]));
+        const checkName=policy.allowDuplicates?null:importNameCheck(products);
+        const existingSkus = new Set(products.map((row) => String(row.sku).toUpperCase()));
         const existingBarcodes = new Set(rowsFromResult(await client.query('SELECT barcode FROM public.products WHERE tenant_id = $1 AND barcode IS NOT NULL', [context.tenantId]))
           .map((row) => String(row.barcode)));
         const seenSkus = new Map<string, number>();
         const seenBarcodes = new Map<string, number>();
         const conflicts: string[] = [];
         for (const { rowNumber, input } of candidates) {
+          const issue=checkName?.(input.name,rowNumber);
+          if(issue)conflicts.push('row '+rowNumber+': '+issue);
           const sku = input.sku.trim().toUpperCase();
           const barcode = input.barcode?.trim() || null;
           if (existingSkus.has(sku)) conflicts.push(`row ${rowNumber}: SKU ${sku} already exists.`);
@@ -483,6 +522,7 @@ export class PostgresCatalogRepository implements CatalogRepository {
         if (!current) throw new DomainError('PRODUCT_NOT_FOUND', 'Product was not found.', 404);
         if (Number(current.version) !== input.version) throw new DomainError('CATALOG_VERSION_CONFLICT', 'This product changed. Reload it before saving.', 409);
         const name = input.name === undefined ? String(current.name) : input.name.trim();
+        if(productNameKey(name)!==productNameKey(String(current.name)))await this.checkName(client,context.tenantId,name);
         const category = input.category === undefined ? String(current.category) : input.category.trim();
         const barcode = input.barcode === undefined ? (current.barcode === null ? null : String(current.barcode)) : normalizedBarcode(input.barcode);
         const currentInternalBarcode = current.internal_barcode === null ? null : String(current.internal_barcode);
