@@ -1372,8 +1372,8 @@ export function App() {
       setCsrfToken(session.csrfToken, session.user.generation ?? 0);
       setCurrentUser(session.user);
       setTenantId(session.tenantId);
-      setConnectionState('connected');
-      setOfflineMode(false);
+      // Stay offline until syncOfflineQueue refreshes the snapshot. Switching
+      // earlier starts a competing refresh that can mask a lost write response.
       const sessionChanged = offlineOwner(session.user) !== (currentUser ? offlineOwner(currentUser) : undefined) || session.tenantId !== tenantId;
       if (sessionChanged) {
         setSnapshot(null);

@@ -40,9 +40,12 @@ function fill(field,value) {
   field.dispatchEvent(new Event(type===HTMLSelectElement?'change':'input',{bubbles:true}));
 }
 let offline=false;
+let awaitingReceipt=false;
+let prematureRefresh=false;
 const attempts=[];
 window.fetch=async (url,options)=>{
   if (offline && String(url).includes('/api/')) throw new TypeError('Offline');
+  if(awaitingReceipt && String(url).endsWith('/api/v1/dashboard'))prematureRefresh=true;
   const response=await realFetch(url,options);
   if (String(url).endsWith('/receive')) {
     attempts.push({key:new Headers(options.headers).get('idempotency-key'),
@@ -743,8 +746,12 @@ async function verify() {
   check((await queued('receipt-outbox'))[0].ciphertext instanceof ArrayBuffer);
   check((await balance('RCV-01')).onHand==='0');
   stage='first receipt request reached the server';
+  awaitingReceipt=true;
   connect();
   await until(()=>attempts.length>0);
+  awaitingReceipt=false;
+  stage='no dashboard refresh before receipt synchronization';
+  check(!prematureRefresh);
   stage='first receipt committed before disconnect';
   check(attempts[0].status===201 && attempts[0].key);
   stage='offline queue ready after lost receipt reply';
