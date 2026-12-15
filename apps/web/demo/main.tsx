@@ -15,6 +15,13 @@ const labels={
 };
 const pages=['inventory','create','catalog','archived','receive','transfer','reserve','activity'] as const;
 type Page=typeof pages[number];
+const previewOnly=[
+  t('Overview','Übersicht'),'Squirrel Brain',t('Replenishment','Nachbestellung'),
+  t('Customers','Kunden'),t('Putaway','Einlagerung'),t('Reports','Berichte'),
+  t('Modules','Module'),'Studio',t('Users','Benutzer'),t('Access requests','Zugriffsanfragen'),
+  t('Job queue','Warteschlange'),'Workflows',t('Account','Konto')
+];
+const disabledLabel=t('Disabled in demo','In der Demo deaktiviert');
 
 function load(){
   try { return {...restore(sessionStorage.getItem(cacheKey)),temporary:false}; }
@@ -98,7 +105,13 @@ function Demo(){
     <aside className="sidebar">
       <a className="brand" href={de?'../de.html':'../index.html'}><img width="42" height="42" src="../squirrel-logo-circle-128.png" alt=""/><span>Squirrel<small className="brand-product">LEAFYPAW</small></span></a>
       <nav className="nav-list">{pages.filter(p=>admin||p!=='create').map(p=><button key={p} className={'nav-item'+(p===page?' active':'')} aria-current={p===page?'page':undefined} onClick={()=>navigate(p)}>{labels[p]}{p==='archived'?' · '+archived.length:''}</button>)}
-      <button className="nav-item" disabled>Squirrel Brain · {t('AI off in preview','KI aus in Vorschau')}</button></nav>
+        <span className="demo-disabled-label">{disabledLabel}</span>
+        {previewOnly.map(label=><button key={label} className="nav-item" disabled title={disabledLabel}>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+            <rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/>
+          </svg>{label}
+        </button>)}
+      </nav>
       <p>Hazel · {admin?'Demo-Admin':t('Operator','Mitarbeiter')}<br/>WH-MAIN · Berlin</p>
     </aside>
     <main>
@@ -147,7 +160,13 @@ function Demo(){
         <div className="demo-scroll"><table><thead><tr><th>{t('Product','Artikel')}</th><th>{t('Bin','Platz')}</th><th>{t('On hand','Bestand')}</th><th>{t('Reserved','Reserviert')}</th><th>{t('Available','Verfügbar')}</th></tr></thead>
         <tbody>{active.filter(p=>(p.sku+' '+p.name).toLowerCase().includes(query.trim().toLowerCase())).map(p=>bins.map((code,i)=>{
           const held=reserved(state,p.sku,i);
-          return <tr key={p.sku+':'+code}><td><button className="text-button" onClick={()=>{setSku(p.sku);setBin(i);navigate('receive');}}>{p.sku}</button><br/>{p.name}</td>
+          const openReceipt=()=>{setSku(p.sku);setBin(i);navigate('receive');};
+          return <tr className="demo-stock-row" key={p.sku+':'+code} onClick={event=>{
+            if((event.target as Element).closest('button,a,input,select,textarea,label,summary')) return;
+            const selection=window.getSelection();
+            if(selection && !selection.isCollapsed && selection.containsNode(event.currentTarget,true)) return;
+            openReceipt();
+          }}><td><button className="text-button" onClick={openReceipt} aria-label={labels.receive+' · '+p.sku+' · '+code}>{p.sku}</button><br/>{p.name}</td>
             <td>{code}</td><td data-label={t('On hand','Bestand')}>{p.balances[i]}</td>
             <td data-label={t('Reserved','Reserviert')}>{held}</td><td data-label={t('Available','Verfügbar')}>{p.balances[i]!-held}</td></tr>;
         }))}</tbody></table></div></>}

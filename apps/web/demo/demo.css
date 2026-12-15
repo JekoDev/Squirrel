@@ -2,7 +2,10 @@ body { min-width: 0; }
 .sandbox { font-size: 15px; }
 .sandbox .brand { color: white; text-decoration: none; font-size: 22px; font-weight: 650; }
 .sandbox .sidebar p { margin: auto 12px 8px; line-height: 1.65; }
-.sandbox .nav-item:disabled { cursor: not-allowed; color: #b4c9bd; background: #041f1d60; }
+.sandbox .nav-list { min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #ffffff52 transparent; }
+.sandbox .nav-item:enabled { color: #effaf3; }
+.sandbox .nav-item:disabled { cursor: not-allowed; color: #a7afad; background: #041f1d60; min-height: 36px; }
+.demo-disabled-label { margin: 10px 12px 4px; padding-top: 14px; border-top: 1px solid #ffffff32; color: #c6cecb; font-size: 12px; font-weight: 600; }
 .sandbox main { flex: 1; min-width: 0; max-width: 1320px; padding: clamp(14px,3vw,48px); margin: 0 auto; }
 .demo-strip,.demo-order { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .demo-strip strong { margin-right: auto; font-size: 18px; color: var(--leaf-dark); }
@@ -16,6 +19,8 @@ body { min-width: 0; }
 .sandbox h1 { margin: 0 0 18px; font-size: 24px; }
 .demo-scroll { overflow-x: auto; margin-top: 12px; }
 .sandbox table { width: 100%; }
+.demo-stock-row { cursor: pointer; }
+.demo-stock-row:hover,.demo-stock-row:focus-within { background: #e6f5ee; }
 .sandbox td,.sandbox th { padding: 12px 8px; text-align: left; font-size: 14px; white-space: normal; }
 .sandbox td:first-child { min-width: 160px; max-width: 300px; overflow-wrap: anywhere; }
 .sandbox form,.sandbox label { display: grid; gap: 10px; }
@@ -47,6 +52,7 @@ body { min-width: 0; }
   .sandbox .sidebar { display: block; width: 100%; height: auto; position: relative; padding: 14px; }
   .sandbox .sidebar .brand { padding: 0 0 10px; }
   .sandbox .nav-list { display: flex; overflow-x: auto; }
+  .demo-disabled-label { align-self: center; flex: none; margin: 0 8px; padding: 6px 0 6px 16px; border: 0; border-left: 1px solid #ffffff52; }
   .sandbox .nav-item { width: auto; flex: none; }
   .sandbox .sidebar p { position: absolute; top: 16px; right: 6px; font-size: 11px; }
 }

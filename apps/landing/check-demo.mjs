@@ -76,7 +76,12 @@ try {
     assert.match(await page.locator('summary').innerText(),/deaktiviert|disabled/);
     await page.locator('summary').click();
     assert.match(await page.locator('details p').innerText(),/Versand|shipments/);
-    assert.equal(await page.locator('nav button:disabled').count(),1);
+    const disabled=page.locator('nav button:disabled');
+    assert.equal(await disabled.count(),13);
+    assert.ok((await disabled.allTextContents()).includes(lang==='de'?'Kunden':'Customers'));
+    await disabled.last().scrollIntoViewIfNeeded();
+    assert.ok(await disabled.last().evaluate(el=>el.getBoundingClientRect().right<=innerWidth && el.getBoundingClientRect().bottom<=innerHeight));
+    await page.locator('nav button').first().scrollIntoViewIfNeeded();
     const overflow=await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth?[]:
       [...document.querySelectorAll('body *')].filter(el=>el.getBoundingClientRect().right>innerWidth)
         .slice(0,8).map(el=>[el.tagName,el.className,el.clientWidth]));
@@ -86,6 +91,16 @@ try {
     if(process.env.SQUIRREL_DEMO_SHOTS && path.startsWith('http')){
       await page.screenshot({path:resolve(process.env.SQUIRREL_DEMO_SHOTS,'demo-'+width+'.png')});
     }
+    const stockRows=page.locator('.demo-stock-row');
+    const second=stockRows.nth(1);
+    const sku=await second.locator('button').innerText();
+    await second.locator('td').nth(3).click();
+    assert.equal(await page.locator('form select').first().inputValue(),sku);
+    assert.equal(await page.locator('form select').last().inputValue(),'1');
+    await page.locator('nav button').first().click();
+    await stockRows.nth(2).locator('button').press('Enter');
+    assert.equal(await page.locator('form select').last().inputValue(),'0');
+    await page.locator('nav button').first().click();
     return page;
   }
   const [a,b]=await Promise.all([open(origin+'/squirrel/de.html',390,'de'),open(origin+'/squirrel/',1280,'en')]);
