@@ -14,6 +14,7 @@ app = Path(__file__).resolve().parent
 parser = argparse.ArgumentParser()
 parser.add_argument("--release", action="store_true")
 parser.add_argument("--scanner", action="store_true")
+parser.add_argument("--output-dir", type=Path, default=app / "dist")
 args = parser.parse_args()
 release = args.release
 package = "de.leafypaw.squirrel" + (".scanner" if args.scanner else "") + ("" if release else ".preview")
@@ -104,15 +105,30 @@ with tempfile.TemporaryDirectory(prefix="squirrel-build-") as tmp:
         "false", "--out", signed, aligned, passwords=passwords)
     report = run("java", "-jar", signer, "verify", "--verbose", "--print-certs", signed, capture=True)
     certs = re.findall(r"Signer #\d+ certificate SHA-256 digest: ([0-9a-f]{64})", report)
-    if len(certs) != 1 or (release and certs[0] != pin):
+    if len(certs) != 1 or (release and certs[0] != pin) or "Verified using v3 scheme (APK Signature Scheme v3): true" not in report:
         raise SystemExit("Unexpected signing certificate")
+    run(tools / ("zipalign" + exe), "-c", "-P", "16", "4", signed)
     info = run(aapt, "dump", "badging", signed, capture=True)
     for expected in [f"package: name='{package}'", f"application-label:'{label}'", f"versionName='{version}'", "versionCode='10000'",
+                     "minSdkVersion:'28'", "targetSdkVersion:'37'", "uses-feature-not-required: name='android.hardware.camera'",
                      "launchable-activity: name='de.leafypaw.squirrel.MainActivity'", "application-icon-"]:
         if expected not in info or "application-debuggable" in info:
             raise SystemExit("Unexpected manifest: " + expected + "\n" + info[:1300])
-    out = app / "dist" / signed.name
-    out.parent.mkdir(exist_ok=True)
+    permissions = run(aapt, "dump", "permissions", signed, capture=True)
+    if sorted(line for line in permissions.splitlines() if line.startswith("uses-permission")) != [
+        "uses-permission: name='android.permission.CAMERA'",
+        "uses-permission: name='android.permission.INTERNET'",
+    ]:
+        raise SystemExit("Unexpected APK permissions")
+    tree = run(aapt, "dump", "xmltree", "--file", "AndroidManifest.xml", signed, capture=True)
+    for attribute in ("allowBackup", "usesCleartextTraffic", "debuggable"):
+        if re.findall(rf"android:{attribute}\(0x[0-9a-f]+\)=(\S+)", tree) != ["false"]:
+            raise SystemExit("Unsafe or missing manifest flag: " + attribute)
+    resources = run(aapt, "dump", "resources", signed, capture=True)
+    if re.findall(r'string/start_path\s+\(\) "([^"]+)"', resources) != [start]:
+        raise SystemExit("Wrong workspace entry point")
+    out = args.output_dir / signed.name
+    out.parent.mkdir(exist_ok=True, parents=True)
     digest = hashlib.sha256(signed.read_bytes()).hexdigest()
     shutil.copyfile(signed, out)
     out.with_suffix(".apk.sha256").write_text(f"{digest}  {out.name}\n", encoding="ascii")

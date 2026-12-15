@@ -13,6 +13,32 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  android:
+    name: Android app and scanner previews
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build and verify both preview packages with disposable keys
+        run: |
+          set -euo pipefail
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-37.0" "build-tools;36.0.0"
+          output=$(mktemp -d "$RUNNER_TEMP/squirrel-android.XXXXXX")
+          python3 apps/android/build.py --output-dir "$output"
+          python3 apps/android/build.py --scanner --output-dir "$output"
+          cd "$output"
+          sha256sum --check Squirrel-1.0.0-preview.apk.sha256 Squirrel-Scanner-1.0.0-preview.apk.sha256
+      - name: Test release signing with a temporary certificate and reject a mismatched fingerprint
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          python3 apps/android/test/signing.py
+
   verify:
     name: Tests and production build
     runs-on: ubuntu-latest

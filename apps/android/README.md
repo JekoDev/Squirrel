@@ -20,7 +20,11 @@ Install Python 3.10+, JDK 21, Android SDK Platform 37.0 and Build Tools 36.0.0. 
 python apps/android/build.py
 ```
 
-The build runs the Java origin tests, checks the package and signature, then writes `apps/android/dist/Squirrel-1.0.0-preview.apk` and its SHA-256 file. Every preview uses a disposable key. Sync and uninstall the previous preview before installing another. Uninstalling erases pending work. Preview and production have separate application IDs.
+The build runs the Java origin tests, checks the package and signature, then writes `apps/android/dist/Squirrel-1.0.0-preview.apk` and its SHA-256 file. Pass `--output-dir <directory>` for isolated builds. Every preview uses a disposable key. Sync and uninstall the previous preview before installing another. Uninstalling erases pending work. Preview and production have separate application IDs.
+
+The [CI workflow](../../.github/workflows/ci.yml) builds both previews and checks their digests. The build inspects the signed APK for the expected package, SDK levels, v3 signature, alignment, launcher, start path and camera and Internet permissions. It checks that debugging, Android backup and cleartext traffic are disabled. The main app opens `/` and the scanner opens `/scanner/`. Use an HTTPS hostname or a full dotted decimal IPv4 address with a matching certificate.
+
+Run `python apps/android/test/signing.py` to rehearse both release builds. The test rejects missing credentials and a mismatched fingerprint before checking the two valid packages against the certificate exported from a temporary keystore. It removes the temporary directory on exit. CI receives no production keys and publishes no APKs.
 
 ## Release gate R25
 
