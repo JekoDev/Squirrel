@@ -142,6 +142,9 @@ export async function verifyApiProcess(owner, adminUrl, runtimeUrl) {
     assert.equal((await request(cancel,{proof:grant.proof},200)).cancelled,true);
     await request(cancel,{proof:grant.proof},409);
     assert.equal((await request('orders')).length,1);
+    await owner.query('UPDATE public.tenants SET reset_generation=2 WHERE id=$1',[sampleTenant]);
+    await checkPythonClient(base,{recovered:{...credentials,tenant_id:sampleTenant},generation:2});
+    assert.equal((await owner.query('SELECT FROM public.cycle_count_adjustments WHERE tenant_id=$1',[sampleTenant])).rowCount,1);
     auth={};
     await request('auth/bootstrap',bootstrap,403);
     await request('auth/bootstrap',{...bootstrap,bootstrapToken:env.SQUIRREL_BOOTSTRAP_TOKEN});

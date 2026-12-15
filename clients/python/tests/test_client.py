@@ -1,4 +1,5 @@
 from contextlib import redirect_stdout
+from dataclasses import asdict, replace
 from io import StringIO
 import json
 import os
@@ -7,11 +8,38 @@ import unittest
 from unittest.mock import patch
 from uuid import uuid4
 
-from squirrel_wms import Client, SquirrelError
+from squirrel_wms import Client, OfflineScope, SquirrelError
 from squirrel_wms.__main__ import main
 
 
 class ClientTests(unittest.TestCase):
+    @patch("squirrel_wms.HTTPSConnection")
+    def test_scoped_submission(self, connection):
+        client = Client("https://example.test")
+        client._cookie = "squirrel_session=fixture"
+        client._csrf = "fixture"
+        response = connection.return_value.getresponse.return_value
+        response.headers.get_all.return_value = []
+        response.status = 200
+        response.read.return_value = b'{"user":{"id":"a"},"tenantId":"main"}'
+        scope = client.offline_scope()
+        self.assertEqual(scope, OfflineScope("https://example.test:443", "main", "a", 0))
+        for invalid in (False, -1, 2147483648, 1.0, "0", None):
+            with self.assertRaises(ValueError):
+                replace(scope, generation=invalid)
+        for changed in (replace(scope, origin="https://elsewhere.test:443"),
+                        replace(scope, tenant_id="other"), replace(scope, user_id="b")):
+            with self.assertRaises(SquirrelError) as failure:
+                client.count({}, scope=changed, idempotency_key=str(uuid4()))
+            self.assertEqual(failure.exception.code, "OFFLINE_IDENTITY_CHANGED")
+        self.assertTrue(all(call.args[0] == "GET" for call in connection.return_value.request.call_args_list))
+        for path in ("counts", "orders/item/pick", "purchase-orders/id/lines/line/receive",
+                     "putaway-tasks/item/complete", "bridge/connector-runs/dead-letters/id/replay"):
+            client.request("POST", path, body={}, scope=scope)
+            sent = connection.return_value.request.call_args
+            self.assertEqual(sent.kwargs["headers"]["X-Squirrel-Generation"], "0")
+            self.assertEqual(sent.args, ("POST", "/api/v1/" + path))
+
     def test_origin_and_paths(self):
         for origin in ("http://example.test", "https://user:pass@example.test",
                        "https://example.test/api", "https://example.test?x=1",
@@ -68,6 +96,31 @@ class ClientTests(unittest.TestCase):
     def test_live_session(self):
         origin = os.environ["SQUIRREL_PYTHON_FIXTURE"]
         fixture = json.loads(sys.stdin.readline())
+        if "recovered" in fixture:
+            with Client(origin) as client:
+                client.login(**fixture["recovered"])
+                scope = client.offline_scope()
+                self.assertEqual(scope.generation, fixture["generation"])
+                row = next(item for item in client.inventory()
+                           if item["locationCode"] == "A-02-01" and item["sku"] == "MOSS-001")
+                lot, = row["lots"]
+                payload = {"locationId": row["locationId"], "locationScanCode": row["locationCode"],
+                           "sku": row["sku"], "lotId": lot["id"], "expectedBalanceVersion": lot["version"],
+                           "countedQuantity": "10", "reason": "Recovery test"}
+                key = str(uuid4())
+                with self.assertRaises(SquirrelError) as stale:
+                    client.count(payload, scope=replace(scope, generation=0), idempotency_key=key)
+                self.assertEqual(stale.exception.code, "OFFLINE_GENERATION_CHANGED")
+                self.assertIsNone(stale.exception.status)
+                with self.assertRaises(SquirrelError) as omitted:
+                    client.request("POST", "counts", body=payload, idempotency_key=key)
+                self.assertEqual(omitted.exception.status, 409)
+                self.assertEqual(omitted.exception.code, "OFFLINE_GENERATION_CHANGED")
+                saved = OfflineScope(**json.loads(json.dumps(asdict(scope))))
+                first = client.count(payload, scope=saved, idempotency_key=key)
+                again = client.count(payload, scope=saved, idempotency_key=key)
+                self.assertEqual(first, again)
+            return
         if "otp" in fixture:
             args = ["squirrel_wms", "--origin", origin, "--user", "pyadmin", "--sku", "MOSS-001"]
             output = StringIO()

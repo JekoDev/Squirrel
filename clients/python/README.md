@@ -55,6 +55,41 @@ Create and persist a unique operation ID before submitting. If the connection dr
 
 Ein Wareneingang verändert den Bestand. Die Vorgangs-ID vor der Buchung speichern. Bei unklarer Antwort zuerst den Status prüfen. Für eine Wiederholung dieselben Daten und dieselbe ID verwenden. Eine neue ID kann eine zweite Buchung auslösen. Bei `LOCATION_SCAN_REQUIRED` muss der Zielplatz gescannt werden. Bei HTTP 403 fehlen Berechtigungen.
 
+## Record a count · Inventurzählung
+
+Capture the server, tenant, account and workspace generation while online, before collecting a count. Keep the scope with the inventory snapshot. The following example accepts a signed-in client and an inventory row with exactly one lot. Check the physical location and quantity before submitting. Serial-tracked products also require the scanned serial numbers.
+
+```python
+from dataclasses import asdict
+from uuid import uuid4
+from squirrel_wms import OfflineScope
+
+def prepare_count(scope, row, scanned_location, quantity):
+    if row["locationCode"] != scanned_location:
+        raise ValueError("Check the location")
+    lot, = row["lots"]
+    return {
+        "scope": asdict(scope),
+        "key": str(uuid4()),
+        "body": {
+            "sku": row["sku"], "locationId": row["locationId"],
+            "locationScanCode": scanned_location, "lotId": lot["id"],
+            "expectedBalanceVersion": lot["version"],
+            "countedQuantity": quantity, "reason": "Physical count",
+        },
+    }
+
+def submit_count(api, saved):
+    return api.count(saved["body"], scope=OfflineScope(**saved["scope"]),
+                     idempotency_key=saved["key"])
+```
+
+Call `scope = api.offline_scope()` before `rows = api.inventory()`. Supply the original scope, selected row, actual scan and decimal quantity string to `prepare_count`. Store the returned record securely before submission. The client does not persist a queue. On a retry reuse the entire record. A scoped POST checks `auth/me` and sends the original `X-Squirrel-Generation` header. Pass `scope=` to `api.request("POST", ...)` for picks, purchase order receipts, putaway and reviewed connector replay. Omission on the generic method retains generation zero semantics.
+
+On `OFFLINE_IDENTITY_CHANGED`, reconnect to the original server, tenant and account. On `OFFLINE_GENERATION_CHANGED`, stop synchronization and reconcile the physical stock. Never attach a new scope to old work. Both local errors have `status=None`. A stale generation detected by the server returns HTTP 409.
+
+Rufe vor der Bestandsabfrage `scope = api.offline_scope()` auf. Speichere das Ergebnis von `prepare_count` geschützt ab und verwende bei Wiederholungen denselben Datensatz. Bei `OFFLINE_IDENTITY_CHANGED` stimmen Server, Arbeitsbereich oder Konto nicht überein. Melde dich mit der ursprünglichen Identität an. Bei `OFFLINE_GENERATION_CHANGED` den Abgleich stoppen und den Bestand neu prüfen. Übertrage alte Aufträge niemals mit einer neuen Kennzahl.
+
 ## Other operations and errors
 
 - `api.products()`, `api.orders()` and `api.inventory()` return lists of dictionaries scoped by server permissions.
@@ -64,4 +99,4 @@ Ein Wareneingang verändert den Bestand. Die Vorgangs-ID vor der Buchung speiche
 
 ## Verify
 
-From the repository root with Node dependencies installed, run `node --import tsx --test tests/python-client.test.mjs`. The test starts an isolated API on loopback with temporary SQLite data and runs the Python suite over HTTP. The PostgreSQL integration suite also checks two simultaneous tenant sessions. Override the Python executable using `SQUIRREL_TEST_PYTHON` if needed.
+From the repository root with Node dependencies installed, run `node --import tsx --test tests/python-client.test.mjs`. The test starts an isolated API on loopback with temporary SQLite data and runs the Python suite over HTTP, including a full restore and repeated count submission. The PostgreSQL integration suite checks two simultaneous tenant sessions and a count with a nonzero generation. Override the Python executable using `SQUIRREL_TEST_PYTHON` if needed.

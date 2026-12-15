@@ -2,12 +2,29 @@
 
 import json
 import re
+from dataclasses import dataclass
 from http.client import HTTPConnection, HTTPException, HTTPSConnection
 from http.cookies import CookieError, SimpleCookie
 from typing import Any
 from urllib.parse import urlencode, urlsplit
 
-__all__ = ["Client", "SquirrelError"]
+__all__ = ["Client", "OfflineScope", "SquirrelError"]
+
+
+@dataclass(frozen=True)
+class OfflineScope:
+    """Keep this identity with the original operation, including across retries."""
+
+    origin: str
+    tenant_id: str
+    user_id: str
+    generation: int
+
+    def __post_init__(self):
+        if not all(isinstance(value, str) and value for value in (self.origin, self.tenant_id, self.user_id)):
+            raise ValueError("Incomplete offline identity")
+        if type(self.generation) is not int or not 0 <= self.generation <= 2147483647:
+            raise ValueError("Invalid workspace generation")
 
 
 class SquirrelError(Exception):
@@ -50,7 +67,7 @@ class Client:
             if hasattr(exc, "add_note"):
                 exc.add_note("Could not verify Squirrel logout.")
 
-    def _call(self, method: str, path: str, payload=None, *, key=None, login=False):
+    def _call(self, method: str, path: str, payload=None, *, key=None, login=False, scope=None):
         headers = {"Accept": "application/json", "User-Agent": "LeafyPaw-Squirrel-Python/1"}
         if not login:
             if not self._cookie:
@@ -66,6 +83,15 @@ class Client:
         if payload is not None:
             headers["Content-Type"] = "application/json"
             body = json.dumps(payload, allow_nan=False).encode("utf-8")
+        if scope is not None:
+            if not isinstance(scope, OfflineScope) or method != "POST":
+                raise ValueError("Use an OfflineScope for a POST operation")
+            current = self.offline_scope()
+            if (scope.origin, scope.tenant_id, scope.user_id) != (current.origin, current.tenant_id, current.user_id):
+                raise SquirrelError("OFFLINE_IDENTITY_CHANGED", "Sign in to the original server, workspace and account")
+            if scope.generation != current.generation:
+                raise SquirrelError("OFFLINE_GENERATION_CHANGED", "Reconcile obsolete work before recording a new action")
+            headers["X-Squirrel-Generation"] = str(scope.generation)
 
         connection = (HTTPSConnection if self._tls else HTTPConnection)(
             self._host, self._port, timeout=self._timeout)
@@ -139,8 +165,21 @@ class Client:
     def me(self) -> dict:
         return self._call("GET", "auth/me")
 
+    def offline_scope(self) -> OfflineScope:
+        """Capture the signed-in workspace before recording work for later submission."""
+        session = self.me()
+        host = f"[{self._host}]" if ":" in self._host else self._host
+        scheme = "https" if self._tls else "http"
+        port = self._port or (443 if self._tls else 80)
+        try:
+            user = session["user"]
+            return OfflineScope(f"{scheme}://{host}:{port}", session["tenantId"], user["id"], user.get("generation", 0))
+        except (KeyError, TypeError, ValueError, AttributeError):
+            raise SquirrelError("INVALID_SESSION", "Missing or invalid offline identity") from None
+
     def request(self, method: str, path: str, *, body: dict | None = None,
-                params: dict | None = None, idempotency_key: str | None = None) -> Any:
+                params: dict | None = None, idempotency_key: str | None = None,
+                scope: OfflineScope | None = None) -> Any:
         """Call a JSON endpoint relative to /api/v1. Never follows redirects or retries."""
         if method not in ("GET", "POST", "PUT", "PATCH", "DELETE"):
             raise ValueError("Unsupported HTTP method")
@@ -153,7 +192,13 @@ class Client:
             raise ValueError("GET does not accept a body")
         if params:
             path += "?" + urlencode(params, doseq=True)
-        return self._call(method, path, body, key=idempotency_key)
+        return self._call(method, path, body, key=idempotency_key, scope=scope)
+
+    def count(self, count: dict, *, idempotency_key: str, scope: OfflineScope) -> dict:
+        """Submit a physical count in its original workspace and balance version."""
+        if not idempotency_key or not isinstance(scope, OfflineScope):
+            raise ValueError("A count needs an idempotency key and its original offline scope")
+        return self.request("POST", "counts", body=count, idempotency_key=idempotency_key, scope=scope)
 
     def products(self) -> list[dict]:
         return self.request("GET", "products")
