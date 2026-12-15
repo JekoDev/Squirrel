@@ -4,11 +4,11 @@ import { randomBytes } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { createDatabase } from '../packages/db/src/index.ts';
 import { isSensitiveFileName } from '../scripts/security-preflight.mjs';
-import { sealStream } from '../scripts/backup-archive.mjs';
+import { publish, sealStream } from '../scripts/backup-archive.mjs';
 import { customDump } from '../scripts/postgres-backup.mjs';
 
 function fixture(t) {
@@ -36,6 +36,25 @@ function fixture(t) {
   ok('keygen');
   return {file,env,ok,fail,clean:()=>assert.ok(!readdirSync(dir).some(f=>f.startsWith('.squirrel-')))};
 }
+
+test('snapshot publication preserves concurrent writers and cleans failed staging files',t=>{
+  const {file,clean}=fixture(t);
+  const destination=file('snapshot.sqlite');
+  assert.throws(()=>publish(destination,staging=>{
+    assert.ok(isSensitiveFileName(basename(staging)));
+    writeFileSync(staging,'incomplete');
+    assert.equal(existsSync(destination),false);
+    throw new Error('validation failed');
+  }),/validation failed/);
+  assert.equal(existsSync(destination),false);
+  clean();
+  assert.throws(()=>publish(destination,staging=>{
+    writeFileSync(staging,'second');
+    publish(destination,first=>writeFileSync(first,'first'));
+  }),{code:'EEXIST'});
+  assert.equal(readFileSync(destination,'utf8'),'first');
+  clean();
+});
 
 test('streamed PostgreSQL backups reject incomplete output even with a valid dump signature',async t=>{
   const {file,env,ok,clean} = fixture(t);

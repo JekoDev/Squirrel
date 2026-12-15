@@ -154,11 +154,18 @@ test('Chrome verifies first-run sample choices, CSV onboarding, authenticator se
         if(request.url==='/api/v1/counts') countScopes.push([request.headers['x-squirrel-generation'],request.body.countedQuantity]);
       });
       let actionUsed=false;
+      let signalsRemaining=2; // One optional transition and one terminal result per isolated profile.
       app.addHook('onRequest',async (request,reply)=>{
-        trace.push(request.url.split('?')[0]);
-        if(!request.url.startsWith('/signal.txt?'))return;
+        if(!request.url.startsWith('/signal.txt?')){
+          if(trace.length>=4096)return reply.code(429).send();
+          trace.push(request.url.split('?')[0]);
+          return;
+        }
         if(request.method!=='GET'||request.headers['x-test-run']!==runKey)return reply.code(403).send();
+        if(!signalsRemaining)return reply.code(429).send();
+        signalsRemaining--;
         if(request.url.startsWith('/signal.txt?result=')){
+          signalsRemaining=0;
           resolve(decodeURIComponent(request.url.split('=')[1]));
           return;
         }

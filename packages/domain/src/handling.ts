@@ -18,12 +18,15 @@ export function handlingCommand(message:string):MarkerIntent|'clarify'|null{
   const add=/^(?:mark|markiere)\s+(?:sku|artikel|product)\b/i.test(text);
   const remove=/^(?:remove|entferne)\s+(?:marker\b|fragile\b|zerbrechlich\b|corrosive\b|ätzend\b|aetzend\b|radioactive\b|radioaktiv\b)/i.test(text);
   if(!add&&!remove)return null;
-  const match=add
-    ? /^(?:mark|markiere) +(.+?) +(?:as|als) +([a-zä]+)$/i.exec(text)
-    : /^(?:remove|entferne) +(?:marker +)?([a-zä]+) +(?:from|von) +(.+)$/i.exec(text);
-  if(!match)return 'clarify';
-  const marker=markerNames[match[add?2:1]!.toLowerCase()];
-  const target=/^(?:sku|artikel|product) +([a-z0-9][a-z0-9._/-]{0,47})(?: +(?:lot|charge) +([^\s\x00-\x1f\x7f]{1,100}))?$/i.exec(match[add?1:2]!);
+  // Parse each word once. A target is exactly "SKU value" or "SKU value Lot value".
+  if(text.length>1024)return 'clarify';
+  const words=text.split(/ +/);
+  const markerIndex=add?words.length-1:words[1]?.toLowerCase()==='marker'?2:1;
+  const separator=words[add?markerIndex-1:markerIndex+1]??'';
+  if(!(add?/^(as|als)$/i:/^(from|von)$/i).test(separator))return 'clarify';
+  const marker=markerNames[words[markerIndex]!.toLowerCase()];
+  const subject=add?words.slice(1,markerIndex-1):words.slice(markerIndex+2);
+  const target=/^(?:sku|artikel|product) ([a-z0-9][a-z0-9._/-]{0,47})(?: (?:lot|charge) ([^\s\x00-\x1f\x7f]{1,100}))?$/i.exec(subject.join(' '));
   if(!target||!marker||!handlingCodes.includes(marker))return 'clarify';
   return {sku:target[1]!,marker,action:add?'add':'remove',
     ...(target[2]?{target:'lot',lotCode:target[2]}:{target:'product'})};

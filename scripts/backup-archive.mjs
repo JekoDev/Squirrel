@@ -46,10 +46,12 @@ function readExactly(fd, size, offset) {
 // exclusively. Readers there must wait for successful command completion.
 function prepare(destination) {
   const output = resolve(destination);
-  if (existsSync(output)) throw new Error('Destination already exists.');
+  if (existsSync(output)) throw Object.assign(new Error('Destination already exists.'),{code:'EEXIST'});
   mkdirSync(dirname(output), { recursive:true, mode:0o700 });
   const dir = mkdtempSync(join(dirname(output), '.squirrel-archive-'));
-  const staging = join(dir, 'staging');
+  // An interrupted process can leave plaintext here. Match the Git and Docker
+  // exclusions and the preflight scanners even if the file is moved elsewhere.
+  const staging = join(dir, 'staging.dump');
   const commit = () => {
     try { linkSync(staging, output); }
     catch (error) {
@@ -61,7 +63,7 @@ function prepare(destination) {
   return {staging, commit, cleanup:()=>rmSync(dir,{recursive:true,force:true})};
 }
 
-function publish(destination, generate) {
+export function publish(destination, generate) {
   const entry = prepare(destination);
   try {
     generate(entry.staging);

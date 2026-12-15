@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { chmodSync, closeSync, constants, copyFileSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { archive } from './backup-archive.mjs';
+import { archive, publish } from './backup-archive.mjs';
 import { holdRestoredWork } from './sqlite-recovery.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
@@ -48,34 +48,25 @@ export function backupDatabase(sourcePath, destinationPath) {
   const source = resolve(sourcePath);
   const destination = resolve(destinationPath);
   requireDifferentFiles(source, destination);
-  if (existsSync(destination)) throw new Error(`Backup already exists; choose a new path: ${destination}`);
-  if (/\.sqbak$/i.test(destination)) {
-    return withSnapshot(source, file => archive('seal',backupDatabase(source,file),destination));
-  }
-  mkdirSync(dirname(destination), { recursive: true, mode:0o700 });
-  validateDatabaseFile(source);
-
-  const db = new DatabaseSync(source);
-  let created=false;
   try {
-    // VACUUM INTO accepts an empty file. Reserve it privately before SQLite writes any bytes.
-    closeSync(openSync(destination,'wx',0o600));
-    created=true;
-    db.exec(`VACUUM INTO ${sqlString(destination)}`);
+    if (/\.sqbak$/i.test(destination)) {
+      return withSnapshot(source, file => archive('seal',backupDatabase(source,file),destination));
+    }
+    validateDatabaseFile(source);
+    // Keep VACUUM and integrity checks in a private directory. Only publish
+    // verified bytes, exclusively, even if a concurrent backup wins the name.
+    return publish(destination, staging => {
+      closeSync(openSync(staging,'wx',0o600));
+      const db = new DatabaseSync(source);
+      try { db.exec(`VACUUM INTO ${sqlString(staging)}`); }
+      finally { db.close(); }
+      validateDatabaseFile(staging);
+    });
   } catch (error) {
-    if(created)rmSync(destination, { force: true });
-    throw error;
-  } finally {
-    db.close();
-  }
-
-  try {
-    validateDatabaseFile(destination);
-  } catch (error) {
-    rmSync(destination, { force: true });
+    if(error.code==='EEXIST')
+      throw new Error(`Backup already exists; choose a new path: ${destination}`);
     throw error;
   }
-  return destination;
 }
 
 function checkpointAndRequireOffline(databasePath) {

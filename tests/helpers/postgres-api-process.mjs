@@ -57,7 +57,7 @@ export async function verifyApiProcess(owner, adminUrl, runtimeUrl) {
     let auth = {};
     async function request(path, data, status = data ? 201 : 200) {
       const response = await fetch(base + '/api/v1/' + path,{
-        method:data ? 'POST':'GET', signal:AbortSignal.timeout(10000),
+        method:data ? 'POST':'GET', signal:AbortSignal.timeout(10000),redirect:'error',
         headers:{...auth,...(data ? {'content-type':'application/json','idempotency-key':randomUUID()} : {})},
         body:JSON.stringify(data),
       });
@@ -93,7 +93,7 @@ export async function verifyApiProcess(owner, adminUrl, runtimeUrl) {
       await request('auth/bootstrap',{...data,bootstrapToken:first},403);
       const code=await issue(true);
       await request('auth/bootstrap',{...data,bootstrapToken:first},403);
-      const attempt=()=>fetch(base+'/api/v1/auth/bootstrap',{method:'POST',headers:{'content-type':'application/json'},
+      const attempt=()=>fetch(base+'/api/v1/auth/bootstrap',{method:'POST',redirect:'error',signal:AbortSignal.timeout(10000),headers:{'content-type':'application/json'},
         body:JSON.stringify({...data,bootstrapToken:code})}).then(async response=>{
           assert.ok(!(await response.text()).includes(code));
           return response.status;
