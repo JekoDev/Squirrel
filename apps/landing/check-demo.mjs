@@ -26,7 +26,7 @@ try {
     assert.equal(await page.locator('link[rel=canonical]').getAttribute('href'),url);
     assert.equal(await page.locator('link[hreflang]').count(),3);
     const icon=await page.locator('link[rel=icon]').evaluate(el=>el.href);
-    assert.equal(icon,origin+'/squirrel/squirrel-logo-hex-64.png');
+    assert.equal(icon,origin+'/squirrel/'+(demo?'demo/':'')+'squirrel-logo-hex-64.png');
     assert.ok((await ctx.request.get(icon)).ok());
     const path=new URL(await meta('og:image')).pathname;
     const size=await page.evaluate(async path=>{
@@ -75,7 +75,14 @@ try {
     assert.ok(await page.locator('.demo-limits summary').isVisible());
     assert.match(await page.locator('summary').innerText(),/deaktiviert|disabled/);
     await page.locator('summary').click();
-    assert.match(await page.locator('details p').innerText(),/Versand|shipments/);
+    assert.match(await page.locator('details p').first().innerText(),/Versand|shipments/);
+    assert.equal(await page.locator('.brand img').evaluate(async img=>{await img.decode();return img.naturalWidth;}),128);
+    if(path.startsWith('http')){
+      for(const link of await page.locator('.demo-limits a').evaluateAll(nodes=>nodes.map(a=>a.href))){
+        assert.ok(link.startsWith(origin+'/squirrel/demo/'));
+        assert.match(await (await ctx.request.get(link)).text(),/Copyright/i);
+      }
+    }
     const disabled=page.locator('nav button:disabled');
     assert.equal(await disabled.count(),13);
     assert.ok((await disabled.allTextContents()).includes(lang==='de'?'Kunden':'Customers'));
@@ -162,6 +169,34 @@ try {
   await b.locator('.brand').click();
   assert.equal(b.url(),origin+'/squirrel/de.html');
   await open(pathToFileURL(resolve(root,'dist/de.html')).href,390,'de');
+  if(process.env.SQUIRREL_STANDALONE_DEMO){
+    const folder=resolve(process.env.SQUIRREL_STANDALONE_DEMO);
+    for(const file of ['index.html','de.html']){
+      const page=await ctx.newPage();
+      page.setDefaultTimeout(5000);
+      page.on('request',req=>{
+        if(!req.url().startsWith(pathToFileURL(folder).href+'/')) errors.push(req.url());
+      });
+      await page.goto(pathToFileURL(resolve(folder,file)).href);
+      await page.locator('.demo-limits summary').click();
+      assert.equal(await page.locator('.brand').getAttribute('href'),'https://leafy-paw.com/squirrel/'+file);
+      assert.equal(await page.locator('.brand img').evaluate(async img=>{await img.decode();return img.naturalWidth;}),128);
+      for(const size of [64,512]){
+        const icon=page.locator('link[sizes="'+size+'x'+size+'"]');
+        assert.equal(await icon.evaluate(async link=>{
+          const img=new Image();img.src=link.href;await img.decode();return img.naturalWidth;
+        }),size);
+      }
+      const links=await page.locator('.demo-limits a').evaluateAll(nodes=>nodes.map(a=>a.href));
+      assert.equal(links.length,2);
+      for(const link of links){
+        await page.goto(link);
+        assert.match(await page.locator('body').innerText(),/Copyright/i);
+      }
+      await page.close();
+    }
+    console.log('Passed isolated demo ZIP, both languages, local images and notices.');
+  }
   assert.deepEqual(errors,[]);
   console.log('Passed: DE/EN preview, desktop, mobile, local file, concurrent tabs, reset, reload, no API requests.');
 } finally {

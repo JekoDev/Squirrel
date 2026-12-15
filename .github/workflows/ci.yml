@@ -141,6 +141,12 @@ jobs:
       - name: Build production web app
         run: pnpm --filter @squirrel/web build
 
+      - name: Package landing page and standalone demo with bundled notices
+        run: |
+          node apps/landing/build.mjs
+          node scripts/check-browser-notices.mjs
+          python3 scripts/package-landing.py
+
       - name: Build and smoke-test the Compose stack
         run: |
           cp .env.example .env

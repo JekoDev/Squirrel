@@ -8,7 +8,6 @@ export function metadata(lang,title,description,demo=false){
   const url=address(lang,demo);
   const image=base+'squirrel-'+lang+'.jpg';
   const alt=de?'Squirrel von LeafyPaw unter Nordlichtern':'Squirrel by LeafyPaw under the northern lights';
-  const prefix=demo?'../':'';
   const social={
     'og:type':'website','og:site_name':'Squirrel by LeafyPaw','og:url':url,
     'og:title':title,'og:description':description,'og:locale':de?'de_DE':'en_US',
@@ -30,8 +29,8 @@ export function metadata(lang,title,description,demo=false){
     `<meta name="robots" content="${demo?'noindex,follow':'index,follow,max-image-preview:large'}">`,
     `<link rel="canonical" href="${url}">`,
     ...[...languages,'x-default'].map(code=>`<link rel="alternate" hreflang="${code}" href="${address(code,demo)}">`),
-    `<link rel="icon" type="image/png" sizes="64x64" href="${prefix}squirrel-logo-hex-64.png">`,
-    `<link rel="apple-touch-icon" sizes="512x512" href="${prefix}squirrel-logo-hex-512.png">`,
+    '<link rel="icon" type="image/png" sizes="64x64" href="squirrel-logo-hex-64.png">',
+    '<link rel="apple-touch-icon" sizes="512x512" href="squirrel-logo-hex-512.png">',
     ...Object.entries(social).map(([key,value])=>`<meta ${key.startsWith('og:')?'property':'name'}="${key}" content="${escape(value)}">`),
     ...(demo?[]:[`<script type="application/ld+json">${JSON.stringify(schema).replaceAll('<','\\u003c')}</script>`])
   ].join('\n');

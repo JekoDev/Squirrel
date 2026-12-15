@@ -20,6 +20,8 @@ The local application build passed TypeScript and Vite. The SQLite and PostgreSQ
 
 Both production and full pnpm audits reported no known advisories. Registry names, versions and integrity metadata matched 210 lock entries. This does not detect all malicious packages. The web build emits license notices. ZXing declares MIT in metadata and ships Apache license text. Review this before redistributing binaries.
 
+After both browser builds, [the notice check](scripts/check-browser-notices.mjs) compares the project license and the complete installed LICENSE texts for six web dependencies and three demo dependencies, ignoring line endings and outer whitespace. It checks the separate Nayuki attribution too. [Packaging](scripts/package-landing.py) carries these notices into the standalone demo and the full site. Text matching does not resolve the ZXing discrepancy or establish distribution rights.
+
 The public preview is intended for local evaluation with sample data. Keep signing keys, databases, backups, logs, local model weights, installer outputs and unreviewed archive history out of the public branch. The production items below remain open until supported by release evidence.
 
 Automated CodeQL, locked dependency-audit, pull-request dependency-review and Dependabot workflows are configured. Their presence does not satisfy this checklist: run them on the release commit, inspect the reports and complete the remaining manual review items.

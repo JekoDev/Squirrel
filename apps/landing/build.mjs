@@ -2,7 +2,6 @@ import { mkdir, copyFile, writeFile, readFile } from 'node:fs/promises';
 import { metadata, sitemap } from './metadata.mjs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
-import { createRequire } from 'node:module';
 import { build } from 'vite';
 
 const here = fileURLToPath(new URL('.',import.meta.url));
@@ -10,24 +9,16 @@ const out = join(here,'dist');
 const repo = 'https://github.com/JekoDev/Squirrel';
 await mkdir(out,{recursive:true});
 await copyFile(join(here,'../../LICENSE'),join(out,'LICENSE.txt'));
-const webRequire = createRequire(join(here,'../web/package.json'));
-const notices = [];
-for (const name of ['react','react-dom','scheduler']) {
-  const resolveFrom = name === 'scheduler' ? createRequire(webRequire.resolve('react-dom')) : webRequire;
-  const manifest = resolveFrom.resolve(name+'/package.json');
-  const {version} = JSON.parse(await readFile(manifest,'utf8'));
-  notices.push(name+' '+version+'\n'+await readFile(join(manifest,'../LICENSE'),'utf8'));
-}
-await writeFile(join(out,'THIRD-PARTY-NOTICES.txt'),notices.join('\n\n'));
 await build({
   configFile:false, root:join(here,'../web/demo'), base:'./', publicDir:false,
-  build:{outDir:join(out,'demo'),emptyOutDir:true,modulePreload:false,cssCodeSplit:false,rollupOptions:{output:{format:'iife'}}},
+  build:{outDir:join(out,'demo'),license:{fileName:'THIRD-PARTY-NOTICES.txt'},emptyOutDir:true,modulePreload:false,cssCodeSplit:false,rollupOptions:{output:{format:'iife'}}},
   // The downloaded site should also work when opened from the file system.
   plugins:[{name:'offline-demo',transformIndexHtml(html){
     return html.replace('type="module" crossorigin','defer').replace('rel="stylesheet" crossorigin','rel="stylesheet"');
   }}],
 });
 const demoTemplate=await readFile(join(out,'demo/index.html'),'utf8');
+await copyFile(join(out,'demo/THIRD-PARTY-NOTICES.txt'),join(out,'THIRD-PARTY-NOTICES.txt'));
 await writeFile(join(out,'sitemap.xml'),sitemap());
 for (const file of ['style.css','sky.js','demos.js','squirrel-en.jpg','squirrel-de.jpg',
   '../web/public/squirrel-logo-hex-512.png','../web/public/squirrel-logo-circle-128.png',
@@ -35,6 +26,9 @@ for (const file of ['style.css','sky.js','demos.js','squirrel-en.jpg','squirrel-
   ...['brain-product','local-stock','workflow-editor'].map(n=>'../../docs/screenshots/'+n+'.png'),
   ...['brain-product','find-stock','stock-review'].map(n=>'../../docs/recordings/'+n+'.mp4')]) {
   await copyFile(join(here,file),join(out,file.split('/').pop()));
+}
+for(const name of ['LICENSE.txt','squirrel-logo-hex-64.png','squirrel-logo-hex-512.png','squirrel-logo-circle-128.png']){
+  await copyFile(join(out,name),join(out,'demo',name));
 }
 
 const github = '<svg aria-hidden="true" viewBox="0 0 24 24"><path fill="currentColor" d="M12 .5a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2.2c-3.3.7-4-1.4-4-1.4-.5-1.4-1.3-1.7-1.3-1.7-1.1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1.1 1.9 2.8 1.3 3.5 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-6a4.7 4.7 0 0 1 1.3-3.2c-.1-.3-.6-1.5.1-3.2 0 0 1-.3 3.3 1.2a11 11 0 0 1 6 0c2.3-1.5 3.3-1.2 3.3-1.2.7 1.7.2 2.9.1 3.2a4.7 4.7 0 0 1 1.3 3.2c0 4.7-2.9 5.7-5.6 6 .5.4.9 1.1.9 2.2v3.2c0 .3.2.7.8.6A12 12 0 0 0 12 .5Z"/></svg>';

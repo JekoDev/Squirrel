@@ -6,6 +6,7 @@ import './demo.css';
 
 const de = document.documentElement.lang==='de' || new URLSearchParams(location.search).get('lang')==='de';
 const t=(en:string,german:string)=>de?german:en;
+const home=(document.documentElement.hasAttribute('data-standalone')?'https://leafy-paw.com/squirrel/':'../')+t('index.html','de.html');
 document.documentElement.lang=t('en','de');
 const labels={
   catalog:t('Catalog','Stammdaten'),archived:t('Archive','Archiv'),archive:t('Archive product','Archivieren'),
@@ -103,7 +104,7 @@ function Demo(){
   }
   return <div className="app-shell sandbox">
     <aside className="sidebar">
-      <a className="brand" href={de?'../de.html':'../index.html'}><img width="42" height="42" src="../squirrel-logo-circle-128.png" alt=""/><span>Squirrel<small className="brand-product">LEAFYPAW</small></span></a>
+      <a className="brand" href={home}><img width="42" height="42" src="squirrel-logo-circle-128.png" alt=""/><span>Squirrel<small className="brand-product">LEAFYPAW</small></span></a>
       <nav className="nav-list">{pages.filter(p=>admin||p!=='create').map(p=><button key={p} className={'nav-item'+(p===page?' active':'')} aria-current={p===page?'page':undefined} onClick={()=>navigate(p)}>{labels[p]}{p==='archived'?' · '+archived.length:''}</button>)}
         <span className="demo-disabled-label">{disabledLabel}</span>
         {previewOnly.map(label=><button key={label} className="nav-item" disabled title={disabledLabel}>
@@ -125,6 +126,7 @@ function Demo(){
         <summary>{t('Some features are disabled in this demo. View details','Einige Bereiche sind in dieser Demo deaktiviert. Details anzeigen')}</summary>
         <p>{t('The demo admin has no server access. AI, user and security settings, imports, exports, integrations, automated workflows and email are disabled. Orders and shipments are simulated. No real goods move.',
           'Der Demo-Admin hat keinen Serverzugriff. KI, Benutzerverwaltung, Sicherheitseinstellungen, Importe, Exporte, externe Dienste, Automatisierungen und E-Mail sind deaktiviert. Aufträge und Versand werden simuliert. Es wird keine Ware verschickt.')}</p>
+        <p><a href="LICENSE.txt">{t('MIT license','MIT-Lizenz')}</a> · <a href="THIRD-PARTY-NOTICES.txt">{t('Third-party notices','Lizenzhinweise Dritter')}</a></p>
       </details>
       <p>{temporary?t('Storage unavailable. Changes last until reload.','Speicher nicht verfügbar. Änderungen gelten bis zum Neuladen.'):
         t('Sample data stays in this tab. Use fictional details only.','Testdaten bleiben in diesem Tab. Nur erfundene Angaben verwenden.')}</p>

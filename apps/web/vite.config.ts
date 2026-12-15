@@ -2,6 +2,7 @@ import { offlineShell } from './build-shell.ts';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { resolve } from 'node:path';
+import { readFileSync } from 'node:fs';
 
 const workspaceRoot = resolve(import.meta.dirname, '../..');
 
@@ -10,6 +11,7 @@ export default defineConfig({
   plugins: [react(), offlineShell(), {
     name: 'squirrel-browser-csp',
     generateBundle(_, bundle) {
+      this.emitFile({type:'asset',fileName:'LICENSE.txt',source:readFileSync(resolve(workspaceRoot,'LICENSE'))});
       for (const chunk of Object.values(bundle)) {
         if (chunk.type === 'chunk' && Object.keys(chunk.modules).some(id => id.replaceAll('\\', '/').includes('/node_modules/ajv/'))) {
           this.error('AJV runtime code generation is incompatible with the web CSP. Import browser-only helpers instead.');
