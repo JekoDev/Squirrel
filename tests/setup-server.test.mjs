@@ -4,7 +4,28 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'n
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { parseEnv } from 'node:util';
-import { setupServer,setupOnline,checkOnline } from '../scripts/setup-server.mjs';
+import { setupServer,setupOnline,checkOnline,showCode } from '../scripts/setup-server.mjs';
+
+test('SSH preparation never prints the private code or exposes unfinished setup',t=>{
+  const {context,messages,path}=fixture(t);
+  context.agent=true;
+  const run=context.run;
+  context.run=(args,quiet)=>{
+    if(args.includes('--project-name'))assert.equal(quiet,true);
+    return run(args);
+  };
+  assert.equal(setupServer(context),'pending');
+  const code=parseEnv(readFileSync(path,'utf8')).SQUIRREL_BOOTSTRAP_TOKEN;
+  assert.throws(()=>showCode({...context,terminal:false}),/Terminal/);
+  assert.throws(()=>setupOnline('stock.example.org',context),/Admin/);
+  assert.ok(!messages.join('').includes(code));
+  showCode({...context,terminal:true});
+  assert.ok(messages.pop()===code);
+  context.status.bootstrapRequired=false;
+  assert.equal(setupServer(context),'ready');
+  assert.throws(()=>showCode({...context,terminal:true}),/Kein ausstehender/);
+  assert.ok(!messages.join('').includes(code));
+});
 
 test('external wizard check uses only anonymous requests and rejects incomplete deployments',async ()=>{
   const domain='stock.example.org',origin='https://'+domain;

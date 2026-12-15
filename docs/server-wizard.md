@@ -1,8 +1,25 @@
-# Squirrel auf einem privaten Testserver
+# Squirrel auf dem Server einrichten und online stellen
 
 Der Assistent richtet eine eigene PostgreSQL-Installation mit dem Compose-Projektnamen `squirrel-wizard` ein. Er benötigt Node.js ab 24.13 und Docker mit Compose v2 mit Unterstützung für `up --wait`. Nutze einen vertrauenswürdigen Docker-Host, einen privaten Ordner und ein Terminal ohne Sitzungsaufzeichnung. Verwende ausschließlich Beispieldaten.
 
 Der [Docker-Test auf GitHub](https://github.com/JekoDev/Squirrel/actions/runs/49431390695) hat die Einrichtung auf einem frischen Linux-System geprüft. Der [Test](../scripts/test-server-wizard-compose.mjs) legt das erste Konto über die API an, führt den Assistenten erneut aus und prüft, dass die Anmeldung funktioniert und der alte Einrichtungscode abgewiesen wird. Der SSH-Zugang und die HTTPS-Konfiguration hängen von deinem Server ab.
+
+## Installation per Agent und SSH
+
+Für einen frischen Linux-Server mit Git, Node.js und Docker kann dein Agent die Installation per SSH vorbereiten. Verwende einen geprüften SSH-Zugang und einen eigenen Projektordner. Die folgenden Beispiele setzen den SSH-Alias `lager` voraus. Vor der ersten Verbindung den Hostschlüssel beim Hoster abgleichen. Der Agent prüft die gewünschte Git-Version auf dem Server vor dem Start.
+
+```sh
+ssh lager 'umask 077 && mkdir squirrel && git clone https://github.com/JekoDev/Squirrel.git squirrel && cd squirrel && git rev-parse HEAD'
+ssh lager 'cd squirrel && node scripts/setup-server.mjs --prepare'
+```
+
+Bei „Konto ausstehend“ öffnet der Agent den [SSH-Tunnel](#zugang-von-deinem-pc) und den Browser. **Nur du** öffnest ein eigenes Terminal ohne Aufzeichnung und lässt dir den Code anzeigen.
+
+```sh
+ssh -t lager 'cd squirrel && node scripts/setup-server.mjs --show-code'
+```
+
+Übertrage ihn direkt in den Einrichtungsdialog und wähle dein Passwort. Gib beides niemals in den Chat ein. Melde dem Agenten einfach „Konto erstellt“. Er wiederholt nur den Befehl mit `--prepare`. Der entfernt den Code nach der Kontoanlage. Erst bei „Konto eingerichtet“ folgt der [Online-Zugang](#online-zugang). Die Serverbefehle führt der Agent über SSH im Ordner `squirrel` aus, die externe Prüfung auf deinem PC. Bei einer bereits online eingerichteten Installation verwende direkt den Online-Modus mit der gespeicherten Domain.
 
 ## Zugang von deinem PC
 
@@ -75,6 +92,12 @@ stack exec ollama ollama list
 Wähle anschließend im Arbeitsbereich [Ollama als lokalen Anbieter](agent-setup.md#gemma-auf-wunsch) und prüfe einen Entwurf. Nach einer Neuerstellung des API-Containers führe `stack up -d --no-deps --force-recreate ollama` aus, damit der Modelldienst den aktuellen Netzwerkbereich verwendet.
 
 Für einen externen Anbieter kann die Administration stattdessen das [Profil TEAM](brain.md#offer-multiple-external-models-to-a-workspace) in der privaten Datei `.env.squirrel-wizard` hinterlegen. Verwende beim Assistenten `tenantId` mit dem Wert `main`. Nur die API erhält `SQUIRREL_AI_REMOTE_ENABLED`, `SQUIRREL_AI_REMOTE_PROFILES` und `SQUIRREL_AI_PROFILE_TEAM_KEY`. Gib die Datei und die Ausgabe von `docker compose config` niemals im Chat aus. Starte den Assistenten erneut im gewählten Modus, aktiviere das Profil als Admin und vergib die [persönlichen Tageslimits](brain.md#external-model-access-and-daily-input-limits).
+
+## Optionaler Versand nach Freigabe
+
+Standardmäßig bleibt der Versand aus. Für einen passenden [HTTPS-Maildienst](../WORKFLOW_SPEC.md) ergänze in der privaten Datei `.env.squirrel-wizard` die vier Werte `SQUIRREL_MAIL_TENANT=main`, `SQUIRREL_MAIL_RECIPIENTS` mit einzelnen erlaubten Adressen durch Komma getrennt, `SQUIRREL_MAIL_RELAY_URL` mit der HTTPS-Adresse ohne Zugangsdaten oder Abfrageparameter und `SQUIRREL_MAIL_RELAY_TOKEN` mit dem geheimen Dienstschlüssel. Starte den Assistenten erneut im bisherigen Modus. Nur die API erhält diese Einstellungen.
+
+Prüfe den Ablauf mit einem freigegebenen Testpostfach. Der Hintergrunddienst erstellt den Entwurf. Nach Admin-Freigabe bestätigt HTTP 202 nur die Annahme durch den Dienst. Prüfe den Eingang separat. Bei unklarem Status zuerst beim Dienst anhand des Vorgangsschlüssels nachsehen, um Doppelversand zu vermeiden.
 
 ## Was bleibt zu entscheiden?
 

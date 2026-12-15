@@ -35,8 +35,10 @@ Lies zuerst docs/agent-setup.md im Projekt und führe die Einrichtung selbst dur
 Frag mich in einfachen Worten immer nur eine Sache auf einmal. Empfiehl mir
 eine passende Option. Richte auf Wunsch Gemma 4 E2B lokal ein und stelle
 die Apps für meine Geräte bereit. Lass mich Passwörter selbst eingeben.
-Wenn ich online arbeiten möchte, richte meinen Server mit eigener Domain
-und HTTPS ein und prüfe den Zugriff von außen.
+Wenn ich online arbeiten möchte, installiere Squirrel per SSH auf meinem
+Server. Richte PostgreSQL, Domain, Firewall und HTTPS ein. Verwende
+--prepare und lass mich das erste Konto privat anlegen. Prüfe von außen,
+ob die Anmeldung erreichbar und der Bestand für Besucher gesperrt ist.
 Teste, was funktioniert, öffne Squirrel und zeig mir an einem Beispiel,
 wie ich damit arbeite und wie ich es morgen wieder starte.
 ```
@@ -53,7 +55,9 @@ Set up Squirrel for me from https://github.com/JekoDev/Squirrel
 Read docs/agent-setup.md first and perform the setup yourself.
 Ask one simple question at a time and recommend a suitable option.
 Offer local Gemma 4 E2B and prepare the apps I want for my devices.
-If I choose online access, set up my server, domain and HTTPS and test it.
+If I choose online access, deploy over SSH with --prepare, PostgreSQL,
+DNS, firewall and HTTPS. Let me create the first account privately.
+Verify the site and anonymous inventory restrictions from outside the server.
 Let me enter passwords privately. Test the setup, open Squirrel and
 walk me through my first task and how to start again tomorrow.
 ```

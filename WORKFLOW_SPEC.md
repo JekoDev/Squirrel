@@ -161,7 +161,7 @@ The endpoint must accept POST with JSON fields `tenantId`, `idempotencyKey`, `re
 
 Squirrel records the actor, action digest and run in the audit log and commits the sending state before contacting the relay. The digest covers tenant, run, step, workflow version and rendered content. A competing decision receives HTTP 409. HTTP 202 means **accepted by the relay**, with no guarantee of inbox delivery. A timeout (eight seconds), network failure or unexpected response leaves the outcome unknown. A crash may leave it in sending state. Neither permits automatic resubmission. Use the digest to reconcile with the relay logs before any manual recovery.
 
-Before activating a production relay, verify its authentication, duplicate handling, sender, allowlist, delivery and bounce reporting with an authorized test mailbox. Local tests use an injected transport. No external mailbox has been verified.
+Before activating a [production relay](docs/server-wizard.md#optionaler-versand-nach-freigabe), verify its authentication, duplicate handling, sender, allowlist, delivery and bounce reporting with an authorized test mailbox. The disposable Compose test runs the worker and API against a loopback HTTPS relay, including concurrent approval and uncertain receipt. No external mailbox has been verified.
 
 ## Optional Brain review
 

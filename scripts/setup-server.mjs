@@ -17,7 +17,7 @@ function docker(args,quiet=false) {
   const env={...process.env};
   for(const name of Object.keys(env)) if(/^(COMPOSE_|SQUIRREL_)/i.test(name)) delete env[name];
   const result=spawnSync('docker',args,{cwd:root,env,encoding:'utf8',
-    stdio:quiet?['ignore','pipe','ignore']:'inherit'});
+    stdio:quiet?(args.includes('build')||args.includes('up')?'ignore':['ignore','pipe','ignore']):'inherit'});
   if(result.status!==0) throw new Error('Docker konnte den Schritt nicht ausführen. Docker und Compose prüfen. Bestehende Daten und Schlüssel aufbewahren.');
   return result.stdout?.trim();
 }
@@ -36,10 +36,10 @@ function loadOrCreate(path,limit,message,prepare) {
   return saved;
 }
 
-export function setupServer({dir=root,run=docker,show=console.log}={}) {
+export function setupServer({dir=root,run=docker,show=console.log,agent=false}={}) {
   const path=resolve(dir,file);
   if(existsSync(resolve(dir,'.env.squirrel-online'))) throw new Error('Online-Modus eingerichtet. Verwende die Online-Anleitung.');
-  const compose=(args,quiet)=>run(['compose','--project-name',project,'--env-file',file,'-f','compose.postgres.yaml',...args],quiet);
+  const compose=(args,quiet)=>run(['compose','--project-name',project,'--env-file',file,'-f','compose.postgres.yaml',...args],agent||quiet);
   run(['compose','version'],true);
   run(['info','--format','{{.ServerVersion}}'],true);
   const text=loadOrCreate(path,16384,'Konfiguration muss eine private Datei sein. Auf Linux nur dem Eigentümer Zugriff geben.',()=>{
@@ -68,9 +68,13 @@ export function setupServer({dir=root,run=docker,show=console.log}={}) {
   if(status.bootstrapRequired) {
     if(!token || !status.bootstrapTokenRequired) throw new Error('Kein gültiger Einrichtungscode. Konfiguration prüfen.');
     show('3/3 · Öffne http://127.0.0.1:3001 auf dem Server oder über den SSH-Tunnel.');
-    show('Privater Einrichtungscode für das erste Konto. Nicht weitergeben oder protokollieren.');
-    show(token);
-    show('Nach dem Anlegen des Kontos diesen Befehl erneut ausführen, um den Code zu entfernen.');
+    if(agent){
+      show('Konto ausstehend. Im privaten Serverterminal node scripts/setup-server.mjs --show-code ausführen.');
+    }else{
+      show('Privater Einrichtungscode für das erste Konto. Nicht weitergeben oder protokollieren.');
+      show(token);
+    }
+    show('Nach dem Anlegen des Kontos die Einrichtung erneut ausführen, um den Code zu entfernen.');
     return 'pending';
   }
   if(token) {
@@ -81,6 +85,15 @@ export function setupServer({dir=root,run=docker,show=console.log}={}) {
   }
   show('3/3 · Konto eingerichtet. Die Anmeldung ist unter http://127.0.0.1:3001 bereit.');
   return 'ready';
+}
+
+export function showCode({dir=root,terminal=process.stdout.isTTY && process.stdin.isTTY,show=console.log}={}){
+  if(!terminal) throw new Error('Einrichtungscode nur im privaten Terminal ohne Umleitung anzeigen.');
+  const text=readPrivateFile(resolve(dir,file),16384,'Private Serverkonfiguration erforderlich.');
+  const token=parseEnv(text).SQUIRREL_BOOTSTRAP_TOKEN;
+  if(!text.startsWith(marker)||existsSync(resolve(dir,'.env.squirrel-online'))||!/^[a-f0-9]{64}$/.test(token??''))
+    throw new Error('Kein ausstehender Einrichtungscode.');
+  show(token);
 }
 
 function validateDomain(domain) {
@@ -151,14 +164,18 @@ export function setupOnline(domain,{dir=root,run=docker}={}) {
 
 if(process.argv[1] && import.meta.url===pathToFileURL(resolve(process.argv[1])).href) {
   try {
-    if(process.argv[2]==='--check-online' && process.argv.length===4) {
+    if(process.argv[2]==='--prepare' && process.argv.length===3){
+      setupServer({agent:true});
+    } else if(process.argv[2]==='--show-code' && process.argv.length===3){
+      showCode();
+    } else if(process.argv[2]==='--check-online' && process.argv.length===4) {
       const url=await checkOnline(process.argv[3]);
       console.log(url+' ist von hier erreichbar. HTTPS, Weboberfläche, PostgreSQL, Ersteinrichtung und anonyme Bestandssperre geprüft. Teste jetzt An- und Abmeldung.');
     } else if(process.argv[2]==='--online' && process.argv.length===4) {
       const url=setupOnline(process.argv[3]);
       console.log('Dienste gestartet unter '+url+'. Prüfe von einem anderen Anschluss aus mit node scripts/setup-server.mjs --check-online '+process.argv[3]);
     } else {
-      if(process.argv.length!==2) throw new Error('Verwendung: node scripts/setup-server.mjs [--online domain | --check-online domain]');
+      if(process.argv.length!==2) throw new Error('Verwendung: node scripts/setup-server.mjs [--prepare | --show-code | --online domain | --check-online domain]');
       if(!process.stdout.isTTY) throw new Error('Starte den Assistenten in einem privaten Terminal ohne Ausgabeumleitung.');
       setupServer();
     }
