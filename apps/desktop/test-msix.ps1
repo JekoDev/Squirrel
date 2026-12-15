@@ -22,7 +22,7 @@ if (Get-AppxPackage -Name $name) { throw 'Unexpected previous installation' }
 if ($LASTEXITCODE) { throw 'Cannot unpack preview' }
 # MakeAppx generates a fresh block map for the edited manifest.
 [void][IO.Directory]::CreateDirectory($source)
-foreach ($file in 'AppxManifest.xml','Assets','Squirrel.exe') {
+foreach ($file in 'AppxManifest.xml','Assets','Squirrel.exe','Squirrel-Notices.txt') {
     Copy-Item -LiteralPath (Join-Path $unpacked $file) -Destination $source -Recurse
 }
 $manifestPath = Join-Path $source 'AppxManifest.xml'
@@ -30,6 +30,7 @@ $manifestPath = Join-Path $source 'AppxManifest.xml'
 $manifest.Package.Identity.Name = $name
 $manifest.Package.Identity.Publisher = $subject
 $hash = (Get-FileHash -LiteralPath "$source\Squirrel.exe").Hash
+$noticeHash = (Get-FileHash -LiteralPath "$source\Squirrel-Notices.txt").Hash
 $certificate = New-SelfSignedCertificate -Type Custom -Subject $subject -KeyUsage DigitalSignature `
     -KeyExportPolicy NonExportable -CertStoreLocation Cert:\CurrentUser\My -NotAfter (Get-Date).AddDays(1) `
     -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3','2.5.29.19={text}CA=false')
@@ -58,6 +59,8 @@ try {
         $family = $installed[0].PackageFamilyName
         $binary = Join-Path $installed[0].InstallLocation 'Squirrel.exe'
         if ((Get-FileHash -LiteralPath $binary).Hash -ne $hash) { throw 'Installed binary mismatch' }
+        $notices = Join-Path $installed[0].InstallLocation 'Squirrel-Notices.txt'
+        if ((Get-FileHash -LiteralPath $notices).Hash -ne $noticeHash) { throw 'Installed notices mismatch' }
         Write-Output "Verified installed package $version and executable digest"
     }
 } finally {

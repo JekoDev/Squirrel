@@ -6,7 +6,7 @@ Requires the current Microsoft Edge WebView2 Runtime and a running Squirrel serv
 
 1. Compare `Get-FileHash .\Squirrel-win-x64-preview.zip` with the SHA-256 from a trusted release channel. The bundled hash only detects accidental changes. These preview files are unsigned.
 2. Extract into a fresh folder. Run `Squirrel.exe` there or close Squirrel and run `.\Install.ps1` from the extracted folder in PowerShell. The installer copies the client to `%LOCALAPPDATA%\Programs\LeafyPaw\Squirrel`. Launch Squirrel.exe there and pin it if desired.
-3. Repeat with a verified newer ZIP for a manual update. The previous binary is saved as `Squirrel.previous.exe`. To roll back, close Squirrel, move the current executable aside and rename the backup to Squirrel.exe. This only changes the client. No automatic updates.
+3. Repeat with a verified newer ZIP for a manual update. The previous binary is saved as `Squirrel.previous.exe`. To roll back, close Squirrel, move the current executable aside and rename the backup to Squirrel.exe. Restore `Squirrel-Notices.previous.txt` as `Squirrel-Notices.txt` when available. This only changes the client. No automatic updates.
 4. To uninstall, sign out on each server and close the client. Remove the installed binaries. Erasing the separate profile directory also erases local site data. Sync pending work first.
 
 ## Sessions
@@ -18,6 +18,8 @@ Private browsing is the default. Remembering a login uses a persistent WebView2 
 Enter IPv4 addresses in full dotted decimal form, such as `http://127.0.0.1:3001`. The client rejects shortened or non-decimal IPv4 forms and encoded hostnames.
 
 ## Build and verify from source
+
+The ZIP, installed folder and MSIX include `Squirrel-Notices.txt`. The build collects license files from the locked Windows dependency graph. The three WebView2 Rust crates use the same upstream license at commits [edc2caf](https://github.com/wravery/webview2-rs/blob/edc2caf886175ccaebe86078c9cfe1ae2a187328/LICENSE) and [dffa41a](https://github.com/wravery/webview2-rs/blob/dffa41a8a46d3f5565eefbff2de57d38d399f158/LICENSE). The bundled x64 static loader matches [Microsoft.Web.WebView2 1.0.3800.47](https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.3800.47). Review the files under `notices/` and the loader digest in `notices.ps1` before updating those dependencies.
 
 Use Rust stable x64 MSVC, Visual Studio C++ build tools, Windows SDK and PowerShell 7. From apps/desktop run `cargo fetch --locked`, `cargo test --locked --release` and `.\package.ps1`. The latter runs offline and checks ZIP installation, replacement, backup, tamper rejection and MSIX unpacked contents under the Cargo target directory. Outputs are in dist. From the repository root with dependencies installed and web built, run `node --import tsx scripts/check-desktop.mjs` for the separate WebView2 session test against a disposable SQLite API.
 
