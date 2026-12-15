@@ -1,6 +1,7 @@
 const wait = ms=>new Promise(resolve=>setTimeout(resolve,ms));
 async function until(predicate) {
-  for (let i=0;i<120;i++) {
+  const end=performance.now()+12000;
+  while(performance.now()<end) {
     if (await predicate()) return;
     await wait(75);
   }
@@ -132,6 +133,11 @@ async function verify() {
 async function verifySharedSession(other,password,fetchOther){
   const key='squirrel.offline.session.v1';
   const original=JSON.parse(other.sessionStorage.getItem(key)).expiresAt;
+  const waitForDeadline=async()=>{
+    const remaining=Date.parse(original)-Date.now();
+    if(!(remaining>0 && remaining<=18000))throw Error(stage);
+    await wait(Math.max(0,remaining-1000));
+  };
   const peerDocument=other.document;
   const locked=tab=>tab.document.querySelector('.auth-screen')&&!tab.document.querySelector('.app-shell')&&
     !tab.sessionStorage.getItem(key)&&!tab.document.body.innerText.includes('Session Test');
@@ -147,12 +153,17 @@ async function verifySharedSession(other,password,fetchOther){
       input.dispatchEvent(new Event('input',{bubbles:true}));
     }
     await wait(100);
+    stage='submit password change before original expiry';
+    if(Date.now()>=Date.parse(original)||!form.isConnected||!form.checkValidity())throw Error(stage);
     form.requestSubmit();
+    stage='wait for renewed password session in the first tab';
     await until(()=>Date.parse(JSON.parse(sessionStorage.getItem(key))?.expiresAt)>Date.parse(original));
     stage='stale offline tab locked without adopting a new deadline';
     if(mode==='tabs-missed'){
       if(JSON.parse(other.sessionStorage.getItem(key))?.expiresAt!==original)throw Error(stage);
       stage='missed rotation expires the old tab at its original deadline';
+      await waitForDeadline();
+      if(!other.sessionStorage.getItem(key))throw Error(stage);
       await until(()=>locked(other));
       if(Date.now()<Date.parse(original))throw Error(stage);
     }else{
@@ -189,6 +200,9 @@ async function verifySharedSession(other,password,fetchOther){
     window.fetch=(url,options)=>String(url).includes('/api/')?Promise.reject(new TypeError('Offline')):network(url,options);
     window.dispatchEvent(new Event('offline'));
     await until(()=>document.querySelector('.offline-deadline'));
+    stage='both tabs retain queued work before expiry';
+    await waitForDeadline();
+    if((await records()).join()!=='1,1,1')throw Error(stage);
   }
   stage=mode+' locks both tabs without a network reload';
   await until(()=>locked(window)&&locked(other));

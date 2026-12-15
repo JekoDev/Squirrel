@@ -42,7 +42,9 @@ test('Chrome upgrades plaintext IndexedDB, protects four queues and deletes per-
   });
 
 async function runChrome(profile,origin,promise,reject) {
-    const browser = spawn(chrome,['--headless','--disable-background-networking','--no-first-run',
+    // The test driver runs in the opener while the second window is focused.
+    // Avoid Chrome stretching each polling interval in that hidden driver to 1s.
+    const browser = spawn(chrome,['--headless','--disable-background-networking','--disable-background-timer-throttling','--no-first-run',
       '--disable-popup-blocking','--no-default-browser-check','--user-data-dir='+profile,origin],{windowsHide:true,stdio:'ignore',
       env:Object.fromEntries(Object.entries(process.env).filter(([key])=>!key.startsWith('SQUIRREL_'))),
     });
@@ -154,7 +156,7 @@ test('Chrome verifies first-run sample choices, CSV onboarding, authenticator se
           db.exec('UPDATE tenants SET reset_generation=2');
         }
         if (request.url==='/signal.txt?shorten') {
-          db.prepare('UPDATE auth_sessions SET expires_at=?').run(new Date(Date.now()+(mode.startsWith('tabs-')?8000:4400)).toISOString());
+          db.prepare('UPDATE auth_sessions SET expires_at=?').run(new Date(Date.now()+(mode.startsWith('tabs-')?18000:4400)).toISOString());
         }
         if (request.url==='/signal.txt?revoke') {
           db.prepare('UPDATE auth_sessions SET revoked_at=?').run(new Date().toISOString());
