@@ -35,6 +35,13 @@ body { min-width: 0; }
 .sandbox .panel input[type=search] { margin-top:12px; }
 .demo-order { margin-top: 18px; padding: 16px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
 .demo-order span { flex: 1 1 220px; }
+.sandbox .demo-policy { grid-template-columns: 24px 1fr; align-items: center; padding: 12px 0; cursor: pointer; }
+.sandbox .demo-policy input { width: 20px; min-height: 20px; accent-color: var(--leaf-dark); }
+.sandbox .demo-policy small { display: block; margin-top: 4px; font-weight: normal; }
+.sandbox .demo-rename { min-width: 0; gap: 10px; }
+.sandbox .demo-rename > div { display: flex; flex-wrap: wrap; gap: 12px; }
+.sandbox .product-title-field { overflow-wrap: anywhere; }
+.sandbox .product-title-options { min-width: 0; }
 .sandbox li { padding: 8px; overflow-wrap: anywhere; }
 .sandbox .text-button,.sandbox .button { font-size: 14px; }
 .sandbox th { color: #4a6054; }

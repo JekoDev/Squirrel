@@ -1,16 +1,19 @@
 import { products, opening } from '../../../packages/db/src/sample-stock.ts';
+import {productNameKey} from '../../../packages/domain/src/product-name.ts';
 
 export const bins = ['A-01-01','A-02-01'] as const;
 type Line = { sku:string; bin:number; qty:number };
 type Order = Line & { customer:string; shipped:boolean };
-export type Action = CatalogAction | { kind:'create'; sku:string; name:string } | ({kind:'receive'|'transfer'} & Line)
+export type Action = CatalogAction | {kind:'namePolicy';allowDuplicates:boolean}
+  | { kind:'create'; sku:string; name:string } | ({kind:'receive'|'transfer'} & Line)
   | ({kind:'reserve'; customer:string} & Line) | {kind:'ship'; index:number};
 export type Stock = { sku:string; name:string; balances:number[]; archived?:boolean };
 export type DemoRole='admin'|'operator';
 export type CatalogAction = {kind:'archive'|'reactivate';sku:string} | {kind:'rename';sku:string;name:string};
-export type Workspace = { stock:Stock[]; orders:Order[] };
+export type Workspace = { stock:Stock[]; orders:Order[]; allowDuplicates:boolean };
 export function initial():Workspace {
   return {
+    allowDuplicates:true,
     stock:products.map(p=>({sku:p.sku,name:p.name,balances:['loc-a01','loc-a02'].map(loc=>
       opening.find(([id,site])=>id===p.id && site===loc)![2]/1000)})),
     orders:[{sku:'MOSS-001',bin:1,qty:3,customer:'Fern & Finch Studio',shipped:false}]
@@ -26,7 +29,18 @@ function label(value:string) {
 // The same checks apply to form submissions and replayed tab data.
 export function apply(state:Workspace,action:Action,role:DemoRole='admin'):Workspace {
   const next=structuredClone(state);
-  if(role!=='admin' && ['create','archive','reactivate','rename'].includes(action.kind)) throw Error('permission');
+  if(role!=='admin' && ['create','archive','reactivate','rename','namePolicy'].includes(action.kind)) throw Error('permission');
+  if(action.kind==='namePolicy'){
+    if(typeof action.allowDuplicates!=='boolean')throw Error('policy');
+    next.allowDuplicates=action.allowDuplicates;
+    return next;
+  }
+  if(!state.allowDuplicates && (action.kind==='create'||action.kind==='rename')){
+    if(!label(action.name))throw Error('name');
+    const key=productNameKey(action.name);
+    const changed=action.kind==='create'||!state.stock.some(p=>p.sku===action.sku && productNameKey(p.name)===key);
+    if(changed && state.stock.some(p=>productNameKey(p.name)===key))throw Error('duplicate name');
+  }
   if(action.kind==='archive'||action.kind==='reactivate'||action.kind==='rename'){
     const item=next.stock.find(p=>p.sku===action.sku);
     if(!item) throw Error('sku');

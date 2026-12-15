@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import {indexTitles,ProductName} from '../src/ProductName.tsx';
 import { apply, bins, cacheKey, purge, reserved, restore, type Action, type DemoRole } from './state.ts';
 import '../src/styles.css';
 import './demo.css';
@@ -9,6 +10,7 @@ const t=(en:string,german:string)=>de?german:en;
 const home=(document.documentElement.hasAttribute('data-standalone')?'https://leafy-paw.com/squirrel/':'../')+t('index.html','de.html');
 document.documentElement.lang=t('en','de');
 const labels={
+  namePolicy:t('Allow duplicate product names','Doppelte Artikelnamen zulassen'),
   catalog:t('Catalog','Stammdaten'),archived:t('Archive','Archiv'),archive:t('Archive product','Archivieren'),
   reactivate:t('Restore product','Wiederherstellen'),rename:t('Rename','Umbenennen'),
   inventory:t('Inventory','Bestand'),create:t('New product','Neuer Artikel'),receive:t('Receive stock','Wareneingang'),
@@ -38,6 +40,11 @@ function Demo(){
   const [query,setQuery]=useState('');
   const [role,setRole]=useState<DemoRole>('admin');
   const admin=role==='admin';
+  const [draftName,setDraftName]=useState('');
+  const [editing,setEditing]=useState<string>();
+  const names=React.useMemo(()=>indexTitles(state.stock.map(p=>({...p,id:p.sku,active:!p.archived}))),[state.stock]);
+  const nameProps={names,de,strict:!state.allowDuplicates,name:'name',maxLength:70,
+    label:t('Product name','Artikelname'),value:draftName,onChange:setDraftName};
   const active=state.stock.filter(p=>!p.archived);
   const archived=state.stock.filter(p=>p.archived);
   const item=state.stock.find(p=>p.sku===sku)!;
@@ -50,6 +57,7 @@ function Demo(){
     [t('Open orders','Offene Aufträge'),open.length]
   ];
   function navigate(next:Page){
+    setEditing(undefined);setDraftName('');
     setMessage(''); setQuery(''); setPage(next);
   }
   function save(action:Action){
@@ -66,7 +74,8 @@ function Demo(){
         if(action.sku===sku) setSku(updated.stock.find(p=>!p.archived)?.sku??sku);
         navigate('archived');
       } else if(action.kind==='reactivate') navigate('catalog');
-      else if(action.kind!=='reserve' && action.kind!=='ship' && action.kind!=='rename') navigate('inventory');
+      else if(action.kind==='rename'){setEditing(undefined);setDraftName('');}
+      else if(action.kind==='receive'||action.kind==='transfer') navigate('inventory');
       setMessage(t('Saved in this demo only.','Nur in dieser Demo gespeichert.'));
     } catch {
       setMessage(action.kind==='create'?t('Use a unique SKU and a product name.','Eindeutige SKU und Artikelname erforderlich.'):
@@ -135,6 +144,13 @@ function Demo(){
       <div role="status">{message}</div>
       <section className="panel"><h1>{labels[page]}</h1>
       {page==='inventory' && <button className="text-button" onClick={()=>navigate('catalog')}>{t('Manage products →','Artikel verwalten →')}</button>}
+      {page==='catalog'&&admin&&<label className="demo-policy">
+        <input type="checkbox" checked={state.allowDuplicates}
+          onChange={event=>save({kind:'namePolicy',allowDuplicates:event.target.checked})}/>
+        <span>{labels.namePolicy}<small>{state.allowDuplicates
+          ?t('Matching names show a warning.','Bei gleichen Namen erscheint eine Warnung.')
+          :t('New names must be unique, including archived products.','Neue Namen müssen eindeutig sein. Archivierte Artikel zählen mit.')}</small></span>
+      </label>}
       {(page==='inventory'||page==='catalog'||page==='archived') &&
         <input type="search" aria-label={t('Find stock','Bestand suchen')} placeholder={t('Search SKU or name','SKU oder Name suchen')} value={query} onChange={e=>setQuery(e.target.value)}/>
       }
@@ -152,7 +168,14 @@ function Demo(){
               <button className="button button-secondary" onClick={()=>save({kind:'reactivate',sku:p.sku})}>{labels.reactivate}</button>
               {used?<small>{t('Linked to orders','Mit Aufträgen verknüpft')}</small>:<button className="button demo-delete" onClick={()=>remove(p.sku)}>{t('Delete permanently','Endgültig löschen')}</button>}
             </>:<>
-              <button className="text-button" onClick={()=>{const name=prompt(t('Product name','Artikelname'),p.name)?.trim();if(name&&name!==p.name)save({kind:'rename',name,sku:p.sku});}}>{labels.rename}</button>
+              {editing===p.sku?<form className="demo-rename" onSubmit={event=>{
+                event.preventDefault();
+                save({kind:'rename',name:draftName.trim(),sku:p.sku});
+              }}>
+                <ProductName {...nameProps} autoFocus current={{...p,id:p.sku,active:true}}/>
+                <div><button className="button button-primary" disabled={!draftName.trim()||draftName.trim()===p.name}>{t('Save','Speichern')}</button>
+                <button type="button" className="text-button" onClick={()=>{setEditing(undefined);setDraftName('');}}>{t('Cancel','Abbrechen')}</button></div>
+              </form>:<button className="text-button" onClick={()=>{setEditing(p.sku);setDraftName(p.name);setMessage('');}}>{labels.rename}</button>}
               <button className="button button-secondary" disabled={total!==0} onClick={()=>save({kind:'archive',sku:p.sku})}>{labels.archive}</button>
             </>)}
           </div>;
@@ -173,12 +196,13 @@ function Demo(){
             <td data-label={t('Reserved','Reserviert')}>{held}</td><td data-label={t('Available','Verfügbar')}>{p.balances[i]!-held}</td></tr>;
         }))}</tbody></table></div></>}
       {page==='activity' && (!actions.length?<p>{t('No changes yet. Try receiving stock.','Noch keine Änderungen. Probiere einen Wareneingang aus.')}</p>:
-        <ol reversed>{actions.slice().reverse().map((a,i)=><li key={actions.length-i}>{labels[a.kind]} · {a.kind==='ship'?'SO-'+(10428+a.index):a.sku}
+        <ol reversed>{actions.slice().reverse().map((a,i)=><li key={actions.length-i}>{labels[a.kind]} · {a.kind==='ship'?'SO-'+(10428+a.index):
+          a.kind==='namePolicy'?(a.allowDuplicates?t('Yes','Ja'):t('No','Nein')):a.sku}
         {'qty' in a && ' · '+a.qty+' × '+bins[a.bin]}{a.kind==='transfer' && ' → '+bins[1-a.bin]}</li>)}</ol>)}
       {['create','receive','transfer','reserve'].includes(page) && <form key={page} onSubmit={submit} autoComplete="off">
         {page==='create'?<>
           <label>SKU<input required name="sku" maxLength={32} placeholder="PINE-042"/></label>
-          <label>{t('Product name','Artikelname')}<input required name="name" maxLength={70}/></label>
+          <ProductName {...nameProps}/>
         </>:<>
           <label>{t('Product','Artikel')}<select value={sku} onChange={e=>setSku(e.target.value)}>{active.map(p=><option key={p.sku} value={p.sku}>{p.sku} · {p.name}</option>)}</select></label>
           <label>{t('Bin','Lagerplatz')}<select value={bin} onChange={e=>setBin(Number(e.target.value))}>{bins.map((code,i)=><option key={code} value={i}>{code}</option>)}</select></label>

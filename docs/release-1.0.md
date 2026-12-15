@@ -36,6 +36,10 @@ Jede Zeile bleibt bis zur belegten Abnahme offen. Verlinke bei Abschluss Impleme
 
 Die Auswahl erweitert den bisherigen Umfang. Sie zieht beispielsweise keine vollständige SAP-Synchronisation aus der CSV-Funktion und keine komplette Rechnungsstellung aus der Auftragsbestätigung nach sich. Bestehende Vorgaben zu Finanzfunktionen, KI-Abdeckung, Betrieb und Tests gelten unabhängig davon.
 
+### Demo und Produktseite (R26 und R27)
+
+Am 15.12.2026 antworteten die [deutsche](https://leafy-paw.com/squirrel/de.html) und [englische Produktseite](https://leafy-paw.com/squirrel/) sowie beide Demo-Einstiege mit HTTP 200. Die [lokale Browserprüfung](../apps/landing/check-demo.mjs) bestätigte auch im entpackten Demo-ZIP die neuen Artikelvorschläge und die Sperre doppelter Namen. Die veröffentlichte Demo verwendete zu diesem Zeitpunkt noch eine ältere Version. Nach dem Austausch des Demo-Ordners beide Sprachversionen erneut prüfen.
+
 ### Android-Prüfungen (R21 und R25)
 
 Am 15.12.2026 bestand der [Kameratest](../apps/android/README.md#check-camera-consent-and-release) mit virtueller Rückkamera im Android-17-Emulator (WebView 145.0.7632.218). Getestet wurden die Inventur in der Haupt-App und das Artikelfeld im Scanner. Beide zeigten nach Ablehnung in Squirrel und nach Ablehnung im Android-Dialog den Fehlerhinweis. Nach Freigabe erschien das Kamerabild. Der Android-Kameradienst bestätigte die aktive Test-App und nach dem Schließen oder Wechsel zum Startbildschirm jeweils eine leere Liste aktiver Kamerazugriffe. Ein offener Squirrel-Dialog verfiel beim Wechsel zum Startbildschirm. Die Rückkehr aktivierte die Kamera erst nach erneuter ausdrücklicher Freigabe. Es wurde keine Zählung übertragen. Gedruckte Etiketten, Fokus und Beleuchtung auf echten Geräten bleiben offen.

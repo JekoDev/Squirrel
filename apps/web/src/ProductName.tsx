@@ -15,7 +15,8 @@ export function indexTitles(products:Item[]){
   return names;
 }
 
-export function ProductName({label,value,onChange,names,current,strict,de}:{
+export function ProductName({label,value,onChange,names,current,strict,de,name,maxLength=120,autoFocus=false}:{
+  name?:string;maxLength?:number;autoFocus?:boolean;
   label:string;value:string;onChange:(name:string)=>void;names:ReturnType<typeof indexTitles>;
   current?:Item;strict:boolean;de:boolean;
 }){
@@ -45,7 +46,7 @@ export function ProductName({label,value,onChange,names,current,strict,de}:{
   function choose(item:Item){onChange(item.name);close();}
   return <label className="product-title-field">
     <span id={id}>{label}</span>
-    <input required maxLength={120} value={value} autoComplete="off" role="combobox"
+    <input required name={name} maxLength={maxLength} autoFocus={autoFocus} value={value} autoComplete="off" role="combobox"
       aria-autocomplete="list" aria-labelledby={id} aria-expanded={options.length>0}
       aria-controls={options.length?id+'-list':undefined}
       aria-activedescendant={options[cursor]?id+'-'+cursor:undefined}

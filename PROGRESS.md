@@ -1,5 +1,11 @@
 # Squirrel progress
 
+## 2026-12-15 · R26 and R27 product names in the demo
+
+The [demo](apps/web/demo/README.md) shares the main app's suggestion field and comparison rules. Renaming now uses an inline form. Only the demo admin can switch from warnings to blocking new duplicate names. [Replay tests](tests/demo.test.mjs) cover archives, deletion, existing duplicates, role checks and malformed settings. [Chrome](apps/landing/check-demo.mjs) verified English and German, free text, keyboard selection, renaming, independent tabs, reload, reset and the extracted ZIP with no API traffic. The main app passed the keyboard and touch checks in [check-advanced](scripts/check-advanced.mjs).
+
+Both public landing pages and both demo entry points returned HTTP 200 on 2026-12-15. The hosted demo referenced an earlier JavaScript bundle. Deployment of the refreshed ZIP and a check of the deployed behavior remain open.
+
 ## 2026-12-15 · R21 and R25 Android emulator checks
 
 Both [rebuilt APKs](apps/android/README.md#release-gate-r25) now return to server selection after certificate errors. The test on Android 17 used separate preview installs. A physical phone, a trusted HTTPS test tenant and release signing are still needed. The earlier hashes below identify previous builds.

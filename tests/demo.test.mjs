@@ -2,6 +2,26 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {initial, apply, restore, reserved, purge} from '../apps/web/demo/state.ts';
 
+test('demo name policy survives replay and applies to archived products, creates and renames',()=>{
+  const item={kind:'create',sku:'PINE-42',name:'Weiße Vase'};
+  const duplicate={...item,sku:'PINE-43',name:'WEISSE  VASE'};
+  const block={kind:'namePolicy',allowDuplicates:false};
+  assert.throws(()=>apply(initial(),block,'operator'),/permission/);
+  assert.throws(()=>restore(JSON.stringify([{...block,allowDuplicates:'false'}])),/policy/);
+  const old=restore(JSON.stringify([item,duplicate,block])).state;
+  assert.equal(apply(old,{...duplicate,kind:'rename',name:'Weiße Vase'}).stock.at(-1).name,'Weiße Vase');
+  const actions=[item,{kind:'archive',sku:item.sku},block];
+  const {state}=restore(JSON.stringify(actions));
+  assert.equal(state.allowDuplicates,false);
+  assert.throws(()=>apply(state,duplicate),/duplicate name/);
+  assert.throws(()=>apply(state,{...duplicate,kind:'rename',sku:'MOSS-001'}),/duplicate name/);
+  assert.throws(()=>restore(JSON.stringify([...actions,duplicate])),/duplicate name/);
+  const cleared=purge(actions,item.sku,item.sku,'admin');
+  assert.equal(cleared.state.allowDuplicates,false);
+  assert.equal(apply(cleared.state,duplicate).stock.at(-1).sku,duplicate.sku);
+  assert.equal(restore(null).state.allowDuplicates,true);
+});
+
 test('only the simulated admin can purge an archived, unused product including its cached edits',()=>{
   const sku='TEMP-001';
   const created={kind:'create',sku,name:'Temporary'};
