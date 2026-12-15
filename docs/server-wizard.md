@@ -9,17 +9,25 @@ Der [Docker-Test auf GitHub](https://github.com/JekoDev/Squirrel/actions/runs/49
 Für einen frischen Linux-Server mit Git, Node.js und Docker kann dein Agent die Installation per SSH vorbereiten. Verwende einen geprüften SSH-Zugang und einen eigenen Projektordner. Die folgenden Beispiele setzen den SSH-Alias `lager` voraus. Vor der ersten Verbindung den Hostschlüssel beim Hoster abgleichen. Der Agent prüft die gewünschte Git-Version auf dem Server vor dem Start.
 
 ```sh
-ssh lager 'umask 077 && mkdir squirrel && git clone https://github.com/JekoDev/Squirrel.git squirrel && cd squirrel && git rev-parse HEAD'
-ssh lager 'cd squirrel && node scripts/setup-server.mjs --prepare'
+node scripts/setup-remote.mjs lager --prepare
+node scripts/setup-remote.mjs lager --tunnel
 ```
 
-Bei „Konto ausstehend“ öffnet der Agent den [SSH-Tunnel](#zugang-von-deinem-pc) und den Browser. **Nur du** öffnest ein eigenes Terminal ohne Aufzeichnung und lässt dir den Code anzeigen.
+Beide Befehle laufen auf deinem PC im geprüften Git-Klon mit Node.js ab 24.13 und OpenSSH. Der SSH-Alias muss ohne Passwortabfrage funktionieren. Der erste Befehl holt den lokalen Commit aus dem öffentlichen Repository nach `~/squirrel` auf dem Server. Ein vorhandener Ordner wird nur bei passender Herkunft, identischer Revision und sauberem Git-Stand verwendet. Eine zusätzliche `.env` blockiert die Einrichtung.
+
+Bei „Konto ausstehend“ öffnet der Agent mit dem zweiten Befehl in einem eigenen Prozess den [SSH-Tunnel](#zugang-von-deinem-pc) und anschließend den Browser. Bei belegtem Port abbrechen. **Nur du** öffnest ein eigenes Terminal ohne Aufzeichnung und lässt dir den Code anzeigen.
 
 ```sh
 ssh -t lager 'cd squirrel && node scripts/setup-server.mjs --show-code'
 ```
 
-Übertrage ihn direkt in den Einrichtungsdialog und wähle dein Passwort. Gib beides niemals in den Chat ein. Melde dem Agenten einfach „Konto erstellt“. Er wiederholt nur den Befehl mit `--prepare`. Der entfernt den Code nach der Kontoanlage. Erst bei „Konto eingerichtet“ folgt der [Online-Zugang](#online-zugang). Die Serverbefehle führt der Agent über SSH im Ordner `squirrel` aus, die externe Prüfung auf deinem PC. Bei einer bereits online eingerichteten Installation verwende direkt den Online-Modus mit der gespeicherten Domain.
+Übertrage ihn direkt in den Einrichtungsdialog und wähle dein Passwort. Gib beides niemals in den Chat ein. Melde dem Agenten einfach „Konto erstellt“. Er wiederholt nur den Befehl mit `--prepare`. Der entfernt den Code nach der Kontoanlage. Bei „Konto eingerichtet“ die private Anmeldung testen, den Tunnel schließen und die Voraussetzungen für den [Online-Zugang](#online-zugang) einschließlich DNS und Firewall erfüllen. Der Agent führt dann auf deinem PC diesen Befehl aus, der den Online-Befehl auf dem Server und die externe Prüfung kombiniert.
+
+```sh
+node scripts/setup-remote.mjs lager --online lager.example.org
+```
+
+Der Befehl verändert keine DNS-Einträge oder Firewall-Regeln. Bei verzögerter Zertifikatsausstellung nur die externe Prüfung mit `--check-online` wie unten wiederholen. Die Website kann bereits erreichbar sein. Bei einem vorhandenen Online-Server gilt die [Update-Anleitung](#online-installation-aktualisieren).
 
 ## Zugang von deinem PC
 

@@ -171,6 +171,34 @@ test('context notes preserve scope, reject lost updates and audit revisions with
   }finally{db.close();}
 });
 
+test('Brain handling markers stay local and require explicit, versioned confirmation',async t=>{
+  const app=await createApp(t);
+  const read=async()=> (await app.inject('/api/v1/inventory')).json().find(r=>r.sku==='MOSS-001'&&r.lots.length);
+  const lot=(await read()).lots[0];
+  const ask=async(message,locale='en')=>{
+    const response=await app.inject({method:'POST',url:'/api/v1/brain/assist',payload:{message,locale,localOnly:true}});
+    assert.equal(response.statusCode,200,response.body);
+    assert.equal(response.json().providerId,'squirrel-local');
+    return response.json().handlingProposal;
+  };
+  for(const text of ['Mark SKU MOSS-001 as fragile and corrosive','Mark SKU MOSS-001 as constructor',
+    'Markiere SKU MOSS-001 nicht als zerbrechlich','Mark SKU MOSS-001 lot missing as fragile',
+    'Mark SKU moss-001 as fragile','Remove fragile from SKU MOSS-001'])assert.equal(await ask(text),undefined);
+  const message='Markiere SKU MOSS-001 Charge '+lot.lotCode+' als zerbrechlich';
+  const draft=await ask(message,'de');
+  assert.equal(draft.lotId,lot.id);
+  assert.deepEqual(draft.markers,['fragile']);
+  assert.deepEqual((await read()).lots[0].markers,[]);
+  const save=()=>app.inject({method:'PUT',url:'/api/v1/products/'+draft.productId+'/handling',
+    payload:{lotId:draft.lotId,markerVersion:draft.expectedVersion,markers:draft.markers}});
+  assert.equal((await save()).statusCode,200);
+  assert.equal((await save()).statusCode,409);
+  assert.equal(await ask(message,'de'),undefined);
+  assert.deepEqual((await read()).markers,[]);
+  assert.deepEqual((await ask('Remove fragile from SKU MOSS-001 lot '+lot.lotCode)).markers,[]);
+  assert.deepEqual((await read()).lots[0].markers,['fragile']);
+});
+
 test('handling markers are versioned separately on products and lots, audited and scoped',async t=>{
   const app=await createApp(t);
   const read=async()=> (await app.inject('/api/v1/inventory')).json();

@@ -36,14 +36,15 @@ Frag mich in einfachen Worten immer nur eine Sache auf einmal. Empfiehl mir
 eine passende Option. Richte auf Wunsch Gemma 4 E2B lokal ein und stelle
 die Apps für meine Geräte bereit. Lass mich Passwörter selbst eingeben.
 Wenn ich online arbeiten möchte, installiere Squirrel per SSH auf meinem
-Server. Richte PostgreSQL, Domain, Firewall und HTTPS ein. Verwende
+Server. Nutze scripts/setup-remote.mjs für die Installation und die externe
+Prüfung. Richte PostgreSQL, Domain, Firewall und HTTPS ein. Verwende
 --prepare und lass mich das erste Konto privat anlegen. Prüfe von außen,
 ob die Anmeldung erreichbar und der Bestand für Besucher gesperrt ist.
 Teste, was funktioniert, öffne Squirrel und zeig mir an einem Beispiel,
 wie ich damit arbeite und wie ich es morgen wieder starte.
 ```
 
-Für den [Online-Zugang](docs/server-wizard.md#online-zugang) richtet der Agent zuerst dein Admin-Konto mit dir privat ein. Dann verbindet er deine Domain per HTTPS und prüft von deinem Rechner aus, ob Squirrel erreichbar ist und Besucher ohne Anmeldung keinen Bestand sehen. Du brauchst dafür einen Server und Zugriff auf deine Domain.
+**Für deinen Server** kannst du einfach ergänzen „Bitte online unter lager.meinefirma.de einrichten. Mein SSH-Zugang heißt lager. Frag mich, falls dir ein Zugang fehlt.“ Ersetze Adresse und Namen durch deine Angaben. Passwörter und Schlüssel bleiben bei dir. Der Agent startet die [Installation per SSH](docs/server-wizard.md#installation-per-agent-und-ssh) auf deinem Rechner, begleitet dich beim privaten Admin-Login und prüft anschließend HTTPS und den Schutz des Bestands von außen.
 
 Der Agent kann mit dem Browser starten und später die Windows-App oder die Android-Apps ergänzen. Gemma ist freiwillig. Für die Vorschau reichen Beispieldaten. [Was der Agent prüft](docs/agent-setup.md)
 
@@ -55,7 +56,7 @@ Set up Squirrel for me from https://github.com/JekoDev/Squirrel
 Read docs/agent-setup.md first and perform the setup yourself.
 Ask one simple question at a time and recommend a suitable option.
 Offer local Gemma 4 E2B and prepare the apps I want for my devices.
-If I choose online access, deploy over SSH with --prepare, PostgreSQL,
+If I choose online access, use scripts/setup-remote.mjs over SSH with --prepare, PostgreSQL,
 DNS, firewall and HTTPS. Let me create the first account privately.
 Verify the site and anonymous inventory restrictions from outside the server.
 Let me enter passwords privately. Test the setup, open Squirrel and

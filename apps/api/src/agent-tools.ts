@@ -3,7 +3,8 @@ import {encodeJson} from './json-response.ts';
 import {Ajv, type ValidateFunction} from 'ajv';
 import type {FastifyInstance} from 'fastify';
 import {DomainError} from '@squirrel/domain';
-import {handlingCodes,type HandlingCode} from '../../../packages/domain/src/handling.ts';
+import {handlingCodes,type HandlingDraft} from '../../../packages/domain/src/handling.ts';
+import {markerDraft} from './handling.ts';
 import type {InventoryReadRow} from './inventory-read-repository.ts';
 import type {AuthRepository} from '@squirrel/db';
 import {hasPermission,principalFor,type AuthPrincipal} from './auth.ts';
@@ -11,8 +12,6 @@ import type {BrainProposal,BrainProposalTool,BrainReadTool,BrainLocale} from './
 import type {CatalogRepository} from './catalog-repository.ts';
 import type {WarehouseAccessRepository} from './warehouse-access.ts';
 
-type HandlingDraft={kind:'catalog.handling';sku:string;productId:string;productName:string;
-  lotId?:string;lotCode?:string;expectedVersion:number;current:HandlingCode[];markers:HandlingCode[]};
 type ProductDraft=Extract<BrainProposal,{kind:'catalog.product_create'|'catalog.product_update'|'catalog.internal_barcode'}>|HandlingDraft;
 type Dependencies={
   inventory:(actor:AuthPrincipal)=>Promise<InventoryReadRow[]>;
@@ -79,30 +78,6 @@ const markerOutput={oneOf:[
     expiresAt:string,canDecide:{const:false},draft:{oneOf:[obj(markerFields),obj({...markerFields,lotCode:string,lotId:string})]}}),
   obj({status:literal('clarification_needed'),prompt:string,missingFields:list(string,5)}),
 ]};
-
-function markerDraft(rows:InventoryReadRow[],args:Record<string,unknown>):HandlingDraft{
-  const matches=rows.filter(row=>row.sku===args.sku);
-  const product=matches[0];
-  if(!product || matches.some(r=>r.productId!==product.productId))
-    throw new DomainError('HANDLING_TARGET_NOT_FOUND','Check the exact product SKU.',404);
-  const lots=new Map<string,InventoryReadRow>();
-  if(args.target==='lot'){
-    for(const row of matches){
-      for(const lot of row.lots as InventoryReadRow[]){
-        if(lot.lotCode===args.lotCode)lots.set(String(lot.id),lot);
-      }
-    }
-    if(lots.size!==1)throw new DomainError('HANDLING_TARGET_NOT_FOUND','Check the exact lot code for this SKU.',404);
-  }
-  const lot=lots.values().next().value;
-  const target=lot??product;
-  const current=target.markers as HandlingCode[];
-  const next=handlingCodes.filter(code=>code===args.marker?args.action==='add':current.includes(code));
-  if(next.length===current.length)throw new DomainError('HANDLING_UNCHANGED','This marker already has the requested state.',409);
-  return {kind:'catalog.handling',sku:String(product.sku),productName:String(product.productName),
-    productId:String(product.productId),...(lot?{lotCode:String(lot.lotCode),lotId:String(lot.id)}:{}),
-    expectedVersion:Number(target.markerVersion),current,markers:next};
-}
 
 function draftSchema(tool:BrainProposalTool):Schema {
   const fields=(tool.definition.parameters as {properties:Schema}).properties;

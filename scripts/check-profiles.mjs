@@ -123,6 +123,23 @@ async function check(mobile){
     const markerAnswer=await markers(number);
     assert.match(markerAnswer,mobile?/Sichtbare Chargen · 1/:/Visible lots · 1/);
     await page.getByText(mobile?'Keine Chargenmarkierungen hinterlegt.':'No lot markers recorded.',{exact:false}).first().waitFor();
+    const panel=page.locator('.assistant-handling-proposal');
+    for(const action of ['discard','save','remove']){
+      const add=mobile?'Markiere SKU MOSS-001 als zerbrechlich':'Mark SKU MOSS-001 as fragile';
+      const remove=mobile?'Entferne Marker zerbrechlich von SKU MOSS-001':'Remove fragile from SKU MOSS-001';
+      await page.locator('#assistant-message:enabled').fill(action==='remove'?remove:add);
+      const preview=await activateAndRead(page.locator('.assistant-composer button'),'brain/assist');
+      assert.equal(preview.providerId,'squirrel-local');
+      assert.deepEqual(preview.handlingProposal.current,action==='remove'?['fragile']:[]);
+      assert.match(await panel.innerText(),mobile?/Gesamter Artikel/:/Entire product/);
+      if(action==='discard')await activate(panel.locator('.text-button'));
+      else{
+        const saved=await activateAndRead(panel.locator('.button-primary'),'products/'+preview.handlingProposal.productId+'/handling');
+        assert.deepEqual(saved.markers,action==='remove'?[]:['fragile']);
+      }
+      await panel.waitFor({state:'hidden'});
+      assert.equal(calls.length,2);
+    }
     await page.locator('#assistant-message').fill('Review again');
     const denied=page.waitForResponse(r=>r.url().endsWith('brain/assist'));
     await activate(page.locator('.assistant-composer button'));

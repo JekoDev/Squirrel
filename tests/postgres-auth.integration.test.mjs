@@ -2093,6 +2093,13 @@ async function verifyAgentApprovals({admin,lead,agent,ownerPool,actorId}){
     assert.equal(ok(await decide(handling)).receipt.version,2);
     assert.equal((await decide(concurrent)).statusCode,409);
     assert.deepEqual(ok(await propose('inventory.handling',{mode:'sku',query:sku})).result.productMarkers,['fragile']);
+    const removeMarker={message:'Remove fragile from SKU '+sku,locale:'en',localOnly:true};
+    assert.equal((await post('brain/assist',removeMarker,lead)).statusCode,403);
+    const preview=ok(await post('brain/assist',removeMarker,admin)).handlingProposal;
+    assert.deepEqual(preview.current,['fragile']);
+    assert.deepEqual(preview.markers,[]);
+    assert.equal(preview.expectedVersion,2);
+    assert.deepEqual(ok(await propose('inventory.handling',{mode:'sku',query:sku})).result.productMarkers,['fragile']);
     const revoked=ok(await propose('product.propose_update',{sku,name:'Revoked'}));
     ok(await post('auth/logout',{},agent));
     assert.equal((await decide(revoked)).statusCode,409);

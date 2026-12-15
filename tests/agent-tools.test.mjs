@@ -78,6 +78,15 @@ test('agent approval is recorded on the product event and an audit failure rolls
   }finally{db.close();}
 });
 
+test('Brain handling markers require catalog and global edit rights',async t=>{
+  const {account,send}=await fixture(t);
+  for(const role of ['viewer','warehouse_manager']){
+    const result=await send('POST','brain/assist',await account(role),{
+      message:'Mark SKU MOSS-001 as fragile',locale:'en',localOnly:true});
+    assert.equal(result.statusCode,403,result.body);
+  }
+});
+
 test('handling drafts require an exact target, separate approval and an unchanged marker version',async t=>{
   const dir=mkdtempSync(join(tmpdir(),'squirrel-agent-'));
   const {invoke,get,decide,agent,account}=await fixture(t,dir);

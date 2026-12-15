@@ -1,3 +1,5 @@
+import {handlingCommand,type HandlingDraft,type Handling} from '../../../packages/domain/src/handling.ts';
+import {Markers} from './Handling.tsx';
 import { helpQuestion, shipmentQuestion, valuationQuestion, traceQuestion, stockQuestion } from '@squirrel/domain';
 import { useEffect, useState, type FormEvent } from 'react';
 import { ApiError, get, patch, post, postWithIdempotency, put } from './api.ts';
@@ -111,6 +113,8 @@ export function AssistantPage({ t, locale, isAdmin, canManageCatalog, modules, o
   const [workflowProposal, setWorkflowProposal] = useState<BrainWorkflowProposal | null>(null);
   const [savingWorkflowProposal, setSavingWorkflowProposal] = useState(false);
   const [internalBarcodeProposal, setInternalBarcodeProposal] = useState<BrainInternalBarcodeProposal | null>(null);
+  const [handlingProposal,setHandlingProposal]=useState<HandlingDraft|null>(null);
+  const [savingHandling,setSavingHandling]=useState(false);
   const [savingInternalBarcode, setSavingInternalBarcode] = useState(false);
   const [productCreateProposal, setProductCreateProposal] = useState<BrainProductCreateProposal | null>(null);
   const [savingProductCreateProposal, setSavingProductCreateProposal] = useState(false);
@@ -164,6 +168,7 @@ export function AssistantPage({ t, locale, isAdmin, canManageCatalog, modules, o
     setProposal(null);
     setWorkflowProposal(null);
     setInternalBarcodeProposal(null);
+    setHandlingProposal(null);
     setProductCreateProposal(null);
     setProductUpdateProposal(null);
     setUserCreateProposal(null);
@@ -255,9 +260,9 @@ export function AssistantPage({ t, locale, isAdmin, canManageCatalog, modules, o
 
   const recent = messages.slice(-8);
   const localHistory = recent.slice(recent.reduce((start,item,i)=>item.localOnly && !item.tools?.includes('help.search') && item.content.length<=1000 ? start : i+1,0));
-  const localOnly = helpQuestion(draft)!==null || stockQuestion(draft,locale,localHistory)!==null || traceQuestion(draft,locale,localHistory)!==null ||
+  const localOnly = handlingCommand(draft)!==null || helpQuestion(draft)!==null || stockQuestion(draft,locale,localHistory)!==null || traceQuestion(draft,locale,localHistory)!==null ||
     valuationQuestion(draft,locale,localHistory) !== null || shipmentQuestion(draft.trim(), localHistory, locale) !== null;
-  const canSend = !loading && (localOnly || status?.status === 'ready') && draft.trim().length > 0;
+  const canSend = !savingHandling && !loading && (localOnly || status?.status === 'ready') && draft.trim().length > 0;
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     const message = draft.trim();
@@ -267,6 +272,7 @@ export function AssistantPage({ t, locale, isAdmin, canManageCatalog, modules, o
     setProposal(null);
     setWorkflowProposal(null);
     setInternalBarcodeProposal(null);
+    setHandlingProposal(null);
     setProductCreateProposal(null);
     setProductUpdateProposal(null);
     setUserCreateProposal(null);
@@ -287,7 +293,7 @@ export function AssistantPage({ t, locale, isAdmin, canManageCatalog, modules, o
     setLoading(true);
     try {
       const response = await post<
-        | { status: 'answered'; renderer?: string; answer: string; usedTools: string[]; layoutProposal?: BrainLayoutProposal; workflowProposal?: BrainWorkflowProposal; internalBarcodeProposal?: BrainInternalBarcodeProposal; productCreateProposal?: BrainProductCreateProposal; productUpdateProposal?: BrainProductUpdateProposal; userCreateProposal?: BrainUserCreateProposal; orderCreateProposal?: BrainOrderCreateProposal; orderCancelProposal?: BrainOrderCancelProposal; purchaseOrderCreateProposal?: BrainPurchaseOrderCreateProposal; purchaseOrderCancelProposal?: BrainPurchaseOrderCancelProposal }
+        | { status: 'answered'; renderer?: string; answer: string; usedTools: string[]; layoutProposal?: BrainLayoutProposal; workflowProposal?: BrainWorkflowProposal; handlingProposal?: HandlingDraft; internalBarcodeProposal?: BrainInternalBarcodeProposal; productCreateProposal?: BrainProductCreateProposal; productUpdateProposal?: BrainProductUpdateProposal; userCreateProposal?: BrainUserCreateProposal; orderCreateProposal?: BrainOrderCreateProposal; orderCancelProposal?: BrainOrderCancelProposal; purchaseOrderCreateProposal?: BrainPurchaseOrderCreateProposal; purchaseOrderCancelProposal?: BrainPurchaseOrderCancelProposal }
         | { status: 'not_configured' | 'misconfigured'; answer: null; usedTools: string[] }
       >('/brain/assist', {
         message,
@@ -308,6 +314,7 @@ export function AssistantPage({ t, locale, isAdmin, canManageCatalog, modules, o
       setProposal(isAdmin ? response.layoutProposal ?? null : null);
       setWorkflowProposal(isAdmin ? response.workflowProposal ?? null : null);
       setInternalBarcodeProposal(canManageCatalog ? response.internalBarcodeProposal ?? null : null);
+      setHandlingProposal(canManageCatalog && localOnly ? response.handlingProposal ?? null : null);
       setProductCreateProposal(canManageCatalog ? response.productCreateProposal ?? null : null);
       setProductUpdateProposal(canManageCatalog ? response.productUpdateProposal ?? null : null);
       setUserCreateProposal(isAdmin ? response.userCreateProposal ?? null : null);
@@ -326,6 +333,10 @@ export function AssistantPage({ t, locale, isAdmin, canManageCatalog, modules, o
       if (!answer) throw new Error(t('brainRequestError'));
       setMessages((current) => [...current, { id: crypto.randomUUID(), role: 'assistant', content: answer, tools: usedTools,destination:status?.destination, localOnly: localOnly || response.renderer==='trace-choice' || response.renderer==='stock-choice' }]);
     } catch (issue) {
+      if(issue instanceof ApiError && issue.status===403 && handlingCommand(message)){
+        setError(locale==='de'?'Du brauchst Katalogrechte und Schreibzugriff auf alle Lager.':'Catalog management and edit access to all warehouses are required.');
+        return;
+      }
       if(issue instanceof ApiError&&issue.code&&['AI_REMOTE_FORBIDDEN','AI_QUOTA_EXCEEDED','AI_PROVIDER_CHANGED'].includes(issue.code)){
         setMessages(current=>current.filter(item=>item.id!==messageId));
         setDraft(message);
@@ -408,6 +419,27 @@ export function AssistantPage({ t, locale, isAdmin, canManageCatalog, modules, o
     } catch {
       setError(t('brainWorkflowSaveFailed'));
     } finally { setSavingWorkflowProposal(false); }
+  };
+
+  const saveHandling=async()=>{
+    if(!canManageCatalog || !handlingProposal || savingHandling)return;
+    const {productId,lotId,markers,expectedVersion}=handlingProposal;
+    setSavingHandling(true);
+    setError('');
+    try{
+      const result=await put<Handling>('/products/'+encodeURIComponent(productId)+'/handling',
+        {markerVersion:expectedVersion,markers,...(lotId?{lotId}:{})});
+      if(result.markerVersion!==expectedVersion+1 || result.markers.join()!==markers.join())throw Error('Unexpected marker state');
+      setProposalNotice(locale==='de'?'Kennzeichnungen gespeichert.':'Markers saved.');
+    }catch(issue){
+      const stale=issue instanceof ApiError && issue.code==='CATALOG_VERSION_CONFLICT';
+      setError(stale?(locale==='de'?'Kennzeichnungen wurden geändert. Fordere einen neuen Entwurf an.':'Markers changed. Request a new draft.')
+        :(locale==='de'?'Speicherung nicht bestätigt. Prüfe den Bestand.':'Save not confirmed. Check Inventory.'));
+    }finally{
+      setHandlingProposal(null);
+      setSavingHandling(false);
+      onRefresh?.();
+    }
   };
 
   const saveInternalBarcodeProposal = async () => {
@@ -676,6 +708,18 @@ export function AssistantPage({ t, locale, isAdmin, canManageCatalog, modules, o
           <ul>{workflowProposal.definition.steps.map((step) => <li key={step.id}><strong>{step.kind === 'condition' ? t('workflowCondition') : step.kind === 'approval' ? t('workflowApproval') : step.kind === 'brain_rewrite' ? t('flowBrain') : step.kind === 'email_send' ? t('flowSend') : step.kind === 'email_draft' ? t('flowDraft') : t('workflowNotification')}:</strong> {summarizeWorkflowStep(step, t)}</li>)}</ul>
           <p>{t('brainWorkflowInactiveHint')}</p>
           <button className="button button-primary" type="button" onClick={() => void saveWorkflowProposal()} disabled={savingWorkflowProposal}>{savingWorkflowProposal ? t('layoutSaving') : t('brainWorkflowSave')}</button></div>}
+        {canManageCatalog && handlingProposal && <div className="assistant-setup-note assistant-handling-proposal">
+          <strong><bdi>{handlingProposal.sku}</bdi> · {handlingProposal.productName}</strong>
+          <p>{handlingProposal.lotId ? <>{locale==='de'?'Charge':'Lot'} <bdi>{handlingProposal.lotCode}</bdi></> : locale==='de'?'Gesamter Artikel':'Entire product'}</p>
+          <dl>{(['current','markers'] as const).map(key=><div key={key}>
+            <dt>{key==='current'?(locale==='de'?'Bisher':'Before'):(locale==='de'?'Nach dem Speichern':'After saving')}</dt>
+            <dd>{handlingProposal[key].length?<Markers markers={handlingProposal[key]} locale={locale}/>:locale==='de'?'Keine':'None'}</dd>
+          </div>)}</dl>
+          <div className="assistant-proposal-actions">
+            <button type="button" className="button button-primary" disabled={savingHandling} onClick={()=>void saveHandling()}>{locale==='de'?'Kennzeichnungen speichern':'Save markers'}</button>
+            <button type="button" className="text-button" disabled={savingHandling} onClick={()=>setHandlingProposal(null)}>{locale==='de'?'Verwerfen':'Discard'}</button>
+          </div>
+        </div>}
         {canManageCatalog && internalBarcodeProposal && <div className="assistant-setup-note assistant-barcode-proposal"><strong>{t('brainBarcodeProposal')}</strong><p>{t('brainBarcodeProposalHint')}</p>
           <p><strong>{internalBarcodeProposal.sku}</strong> · {internalBarcodeProposal.productName}</p>
           <div className="internal-barcode-preview"><InternalBarcodeSvg value={internalBarcodeProposal.internalBarcode} label={t('internalBarcode')} /><code>{internalBarcodeProposal.internalBarcode}</code><button className="button button-secondary small-button" type="button" onClick={() => downloadInternalBarcodeSvg(internalBarcodeProposal.internalBarcode)}>{t('downloadInternalLabel')}</button></div>

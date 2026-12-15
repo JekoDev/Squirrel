@@ -26,6 +26,7 @@ const request=async (route,data,expected=200)=>{
 
 const prepare=()=>execFileSync(process.execPath,['scripts/setup-server.mjs','--prepare'],{cwd:root,encoding:'utf8'});
 const output=prepare();
+assert.equal(output.trim().split('\n').at(-1),'SQUIRREL_SETUP=pending');
 assert.equal(statSync(path).mode & 0o777,0o600);
 const original=config();
 const code=original.SQUIRREL_BOOTSTRAP_TOKEN;
@@ -40,7 +41,9 @@ const account={...credentials,displayName:'Test Admin',sampleData:false};
 await request('auth/bootstrap',account,403);
 await request('auth/bootstrap',{...account,bootstrapToken:code},201);
 
-assert.ok(!prepare().includes(code));
+const ready=prepare();
+assert.ok(!ready.includes(code));
+assert.equal(ready.trim().split('\n').at(-1),'SQUIRREL_SETUP=ready');
 const current=config();
 assert.ok(!Object.hasOwn(current,'SQUIRREL_BOOTSTRAP_TOKEN'));
 for(const name of ['SQUIRREL_PG_OWNER_PASSWORD','SQUIRREL_PG_RUNTIME_PASSWORD','SQUIRREL_TOTP_KEY']){

@@ -103,7 +103,7 @@ export function showCode({dir=root,terminal=process.stdout.isTTY && process.stdi
   show(token);
 }
 
-function validateDomain(domain) {
+export function validateDomain(domain) {
   const valid=/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
   if(typeof domain!=='string'||domain.length>253||!valid.test(domain))
     throw new Error('Gib nur den DNS-Namen in Kleinbuchstaben an, ohne https:// oder Pfad.');
@@ -240,7 +240,7 @@ async function performUpdate(domain,destination,{dir=root,run=docker,backup=back
 if(process.argv[1] && import.meta.url===pathToFileURL(resolve(process.argv[1])).href) {
   try {
     if(process.argv[2]==='--prepare' && process.argv.length===3){
-      setupServer({agent:true});
+      console.log('SQUIRREL_SETUP='+setupServer({agent:true}));
     } else if(process.argv[2]==='--show-code' && process.argv.length===3){
       showCode();
     } else if(process.argv[2]==='--check-online' && process.argv.length===4) {

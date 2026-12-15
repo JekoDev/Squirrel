@@ -6,7 +6,8 @@ import { decideReorder, schedule, sqliteReorders, tickReorders, type ReorderAppr
 import {remoteProfiles,destinationId} from './brain-profiles.ts';
 import {registerMessages,sqliteMessages} from './messages.ts';
 import type {NoteUpdate} from './context-note.ts';
-import {handlingCodes,type MarkerUpdate} from '../../../packages/domain/src/handling.ts';
+import {handlingCodes,handlingCommand,type HandlingDraft,type MarkerUpdate} from '../../../packages/domain/src/handling.ts';
+import {markerDraft} from './handling.ts';
 import { sqliteResetPreview } from '@squirrel/db';
 import {suggestDraft} from './workflow-brain.ts';
 import type {ModelProvider} from '@squirrel/brain';
@@ -3947,10 +3948,11 @@ function assembleServer(options: ServerOptions, tenantId: string, moduleRegistry
     const shipment = shipmentQuestion(message, request.body.history ?? [], locale);
     const valuation = valuationQuestion(message,locale,request.body.history ?? []);
     const stockRequest=stockQuestion(message,locale,request.body.history ?? []);
+    const handling=handlingCommand(message);
     const traceRequest = traceQuestion(message,locale,request.body.history ?? []);
-    if (request.body.localOnly && !helpQuery && !shipment && !valuation && !traceRequest && !stockRequest)
+    if (request.body.localOnly && !helpQuery && !shipment && !valuation && !traceRequest && !stockRequest && !handling)
       throw new DomainError('LOCAL_CONTEXT_EXPIRED','Repeat the full local report question.',409);
-    const selection = helpQuery || shipment || valuation || traceRequest || stockRequest ? null : await tenantBrainProvider(actor.tenantId);
+    const selection = helpQuery || shipment || valuation || traceRequest || stockRequest || handling ? null : await tenantBrainProvider(actor.tenantId);
     const configured=selection?.provider;
     if(configured?.provider?.remote && (request.body.historyDays??0)!==historyLog.retention(actor.tenantId))
       throw new DomainError('AI_PROVIDER_CHANGED','Review external history retention before sending.',409);
@@ -3983,6 +3985,41 @@ function assembleServer(options: ServerOptions, tenantId: string, moduleRegistry
         },actor.id);
         const answer=[guide!.topic,guide!.instruction,guide!.audience].filter(Boolean).join('\n\n');
         return {status:'answered',answer,providerId:'squirrel-local',usedTools};
+      }
+      if(handling){
+        if(!hasPermission(actor.role,'catalog.manage'))throw new DomainError('FORBIDDEN','Catalog management required.',403);
+        await warehouseAccess.requireAllWarehouseAccess(actor,'edit');
+        const de=locale==='de';
+        let answer=de?'Welche SKU, Kennzeichnung und gegebenenfalls Charge meinst du? Zum Beispiel „Markiere SKU MOSS-001 Charge L-01 als zerbrechlich“.'
+          :'Which SKU, marker and optional lot do you mean? For example, “Mark SKU MOSS-001 lot L-01 as fragile”.';
+        let handlingProposal:HandlingDraft|undefined;
+        let unchanged=false;
+        const usedTools:string[]=[];
+        if(handling!=='clarify'){
+          const allowed=await warehouseAccess.accessibleWarehouseIds(actor,'view');
+          const rows=rowsForWarehouses(await inventoryReadRepository.listInventory(actor.tenantId,businessDate(),[...allowed]),allowed);
+          usedTools.push('product.propose_handling');
+          try{
+            handlingProposal=markerDraft(rows,handling);
+            answer=de?'Prüfe den Geltungsbereich und die Kennzeichnungen. Der Entwurf ist noch nicht gespeichert.'
+              :'Review the scope and markers. This draft has not been saved.';
+          }catch(issue){
+            if(!(issue instanceof DomainError))throw issue;
+            if(issue.code==='HANDLING_TARGET_NOT_FOUND')answer=de?'Bitte prüfe die genaue SKU und gegebenenfalls die Chargennummer im Bestand.'
+              :'Check the exact SKU and any lot code in Inventory.';
+            else if(issue.code==='HANDLING_UNCHANGED'){
+              unchanged=true;
+              answer=de?'Diese Kennzeichnung hat bereits den gewünschten Stand.':'This marker already has the requested state.';
+            }
+            else throw issue;
+          }
+        }
+        await audit(auditEvents,actor.tenantId,'brain.assist','brain_request',requestId,{
+          providerId:'squirrel-local',usedTools,outcome:handlingProposal?'proposal_ready':unchanged?'answered':'clarification',
+          ...(handlingProposal?{productId:handlingProposal.productId,lotId:handlingProposal.lotId??null,
+            expectedVersion:handlingProposal.expectedVersion}:{}),durationMs:Date.now()-startedAt,
+        },actor.id);
+        return {status:'answered',answer,providerId:'squirrel-local',usedTools,handlingProposal};
       }
       if (stockRequest) {
         const allowed=await warehouseAccess.accessibleWarehouseIds(actor,'view');
