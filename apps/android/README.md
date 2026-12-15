@@ -32,6 +32,10 @@ Use a disposable, unlocked English API 37 emulator named `SquirrelSwitch` at `em
 
 Run `python apps/android/test/upgrade.py` from the repository root. Each pair uses a temporary key, isolated package name and local HTTPS fixture. Version 9999 uses the earlier activity with today's build tooling. Version 10000 uses the current activity. The test backgrounds each app for 30 seconds before upgrading, checks server selection and session continuity, then signs out. The scanner must deliver one previously queued count exactly once. Set `SQUIRREL_SCANNER_ONLY=1` to repeat just the scanner run. Only the test packages are uninstalled. Repeat with final signed builds on physical devices before release.
 
+For an immediate update, set `SQUIRREL_IMMEDIATE_UPGRADE=1`. Both versions (10000 and 10001) then use the current activity. The test requires the install request within two seconds of sending HOME. This measures the start of installation after backgrounding, not the time since login or completion of installation.
+
+Both modes stop the upgraded client, expire its server session in the temporary SQLite database, then reopen the app. The test checks that the server receives a session cookie, rejects it with HTTP 401, and that the user can sign in again and sign out. No cookie values are logged.
+
 ## Release gate R25
 
 The 2026-12-15 preview check used a clean Android 17 emulator (API 37, WebView 145.0.7632.218). Both APKs installed separately. A temporary HTTPS server presented a self-signed certificate for its loopback address. Both WebViews refused the handshake and returned to server selection with an error message. The main app showed English and the scanner showed German. The scanner remembered its address after reopening. The test service received no HTTP request. This check covers the error path only.

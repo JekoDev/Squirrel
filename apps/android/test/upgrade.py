@@ -5,6 +5,7 @@ import os
 import re
 import secrets
 import shutil
+import sqlite3
 import subprocess as sp
 import sys
 import tempfile
@@ -16,6 +17,8 @@ SDK = Path(os.environ["ANDROID_HOME"])
 ADB = SDK / "platform-tools" / ("adb.exe" if os.name == "nt" else "adb")
 ORIGIN = "https://localhost:39447"
 OLD = "9b85ef049d10c831afad8391d5ce57e39bd7f529"
+IMMEDIATE = os.environ.get("SQUIRREL_IMMEDIATE_UPGRADE") == "1"
+BASELINE, TARGET = (10000, 10001) if IMMEDIATE else (9999, 10000)
 
 
 def require(condition, message):
@@ -33,8 +36,16 @@ def shell(*args):
 
 def nodes():
     file = "/data/local/tmp/squirrel-upgrade.xml"
-    shell("uiautomator", "dump", file)
-    return list(ET.fromstring(adb("exec-out", "cat", file)).iter("node"))
+    for attempt in range(3):
+        try:
+            result = shell("uiautomator", "dump", file)
+            if file in result:
+                return list(ET.fromstring(adb("exec-out", "cat", file)).iter("node"))
+        except sp.CalledProcessError as error:
+            if error.returncode != 137 or attempt == 2:
+                raise
+        time.sleep(1)
+    raise RuntimeError("Could not read a fresh Android accessibility snapshot")
 
 
 def find(items, value, key="text"):
@@ -154,8 +165,9 @@ def build_pair(work, scanner):
                SQUIRREL_ANDROID_CERT_SHA256=hashlib.sha256(der).hexdigest())
     activity = test / "src/MainActivity.java"
     current = activity.read_bytes()
-    old = sp.check_output(["git", "show", OLD + ":apps/android/src/MainActivity.java"], cwd=ROOT)
-    for code, java in [(9999, old), (10000, current)]:
+    old = current if IMMEDIATE else sp.check_output(
+        ["git", "show", OLD + ":apps/android/src/MainActivity.java"], cwd=ROOT)
+    for code, java in [(BASELINE, old), (TARGET, current)]:
         manifest.write_text(template.replace('versionCode="10000"', f'versionCode="{code}"'))
         build.write_text(source.replace("versionCode='10000'", f"versionCode='{code}'"))
         activity.write_bytes(java)
@@ -163,25 +175,53 @@ def build_pair(work, scanner):
                 *(["--scanner"] if scanner else [])], env=env, check=True, stdout=sp.DEVNULL)
 
 
+def check_expiry(work, pkg, log, password):
+    # Expire only this disposable server's session while its client is stopped.
+    shell("am", "force-stop", pkg)
+    db = sqlite3.connect((work / "sessions.sqlite").as_uri() + "?mode=rw", uri=True)
+    try:
+        with db:
+            result = db.execute("UPDATE auth_sessions SET expires_at=created_at WHERE revoked_at IS NULL")
+            require(result.rowcount == 1, "Expected exactly one test session")
+    finally:
+        db.close()
+    offset = len(log.read_text())
+    launch(pkg, True)
+    requests = log.read_text()[offset:]
+    require("GET /api/v1/auth/me 401 with-session" in requests and "GET /api/v1/auth/status 200" in requests,
+            "Expired session did not return to sign-in")
+    require("GET /api/v1/auth/me 200" not in requests and "POST /api/v1/counts" not in requests,
+            "Expired session resumed")
+    sign_in(password)
+    require("POST /api/v1/auth/login 200" in log.read_text()[offset:], "Reauthentication failed")
+    print(pkg, "expired session rejected and fresh login passed", flush=True)
+
+
 def verify(work, scanner, log, port, password):
     pkg = "de.leafypaw.squirrel" + (".scanner" if scanner else "") + ".upgradefixture"
     apk = ("Squirrel-Scanner" if scanner else "Squirrel") + "-1.0.0.apk"
     require(not shell("pm", "list", "packages", pkg), "Test package already installed")
-    previous, current = [work / code / apk for code in ("9999", "10000")]
+    previous, current = [work / str(code) / apk for code in (BASELINE, TARGET)]
     require("Success" in adb("install", str(previous)), "Initial install failed")
     try:
-        require("versionCode=9999 " in shell("dumpsys", "package", pkg), "Unexpected baseline")
+        require(f"versionCode={BASELINE} " in shell("dumpsys", "package", pkg), "Unexpected baseline")
         launch(pkg, False)
         sign_in(password)
         require("POST /api/v1/auth/login 200" in log.read_text(), "Initial login failed")
         if scanner:
             queue_count()
             require("POST /api/v1/counts" not in log.read_text(), "Unexpected online write")
+        paused = time.monotonic()
         shell("input", "keyevent", "HOME")
-        time.sleep(30)
+        if not IMMEDIATE:
+            time.sleep(30)
         offset = len(log.read_text())
+        delay = time.monotonic() - paused
+        if IMMEDIATE:
+            require(delay < 2, "Update was not requested within two seconds of HOME")
+        print(f"HOME to install request: {delay:.3f}s", flush=True)
         require("Success" in adb("install", "-r", str(current)), "Upgrade failed")
-        require("versionCode=10000 " in shell("dumpsys", "package", pkg), "New version missing")
+        require(f"versionCode={TARGET} " in shell("dumpsys", "package", pkg), "New version missing")
         if scanner:
             adb("reverse", "--no-rebind", "tcp:39447", "tcp:" + port)
         launch(pkg, True)
@@ -192,10 +232,11 @@ def verify(work, scanner, log, port, password):
             time.sleep(.5)
         print("After upgrade:", [line for line in after.splitlines() if "/auth/" in line or "/counts " in line],flush=True)
         require("GET /api/v1/auth/me 200" in after and "POST /api/v1/auth/login" not in after, "Session lost")
-        nodes()  # First accessibility snapshot can precede WebView attachment.
         if scanner:
             require(after.count("POST /api/v1/counts 201") == 1, "Queued count missing")
-        else:
+        check_expiry(work, pkg, log, password)
+        nodes()  # First accessibility snapshot can precede WebView attachment.
+        if not scanner:
             menu = nodes()
             tap(find(menu, "Open menu"))
             time.sleep(.8)
@@ -203,7 +244,7 @@ def verify(work, scanner, log, port, password):
         time.sleep(3)
         require("POST /api/v1/auth/logout 2" in log.read_text(), "Sign-out failed")
         require(log.read_text().count("POST /api/v1/counts") == int(scanner), "Unexpected replay")
-        print(pkg, "9999 -> 10000 passed", hashlib.sha256(current.read_bytes()).hexdigest(), flush=True)
+        print(pkg, f"{BASELINE} -> {TARGET} passed", hashlib.sha256(current.read_bytes()).hexdigest(), flush=True)
     finally:
         adb("uninstall", pkg)
 
