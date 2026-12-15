@@ -4,6 +4,7 @@
 
 <p align="center">
   <a href="#schnellstart">Schnellstart · Quick start</a> ·
+  <a href="#lass-deinen-agenten-einrichten">Einrichtung per Agent</a> ·
   <a href="https://leafy-paw.com/squirrel/">Landing page</a> ·
   <a href="https://leafy-paw.com/squirrel/demo/">Live demo</a> ·
   <a href="apps/android/README.md">Android preview</a> ·
@@ -22,6 +23,37 @@
 **Open source · [MIT License](LICENSE)** · [Deutsch zum Einstieg](#schnellstart)
 
 > **Development preview** · Try Squirrel with sample data on a trusted local machine. Production deployment and physical device checks are still in progress. [Security policy](SECURITY.md#report-a-vulnerability-privately) · [Release scope](docs/release-1.0.md) · [Release checklist](RELEASE_SECURITY_CHECKLIST.md)
+
+## Lass deinen Agenten einrichten
+
+Du nutzt einen KI-Agenten, der auf deinem Rechner Programme installieren und starten kann? Kopiere diesen Auftrag in seinen Chat. Du kannst ganz normal antworten, zum Beispiel „Nur auf meinem PC, mit Beispieldaten, erst mal ohne KI“.
+
+```text
+Richte Squirrel für mich vollständig ein.
+Projekt: https://github.com/JekoDev/Squirrel
+Lies zuerst docs/agent-setup.md im Projekt und führe die Einrichtung selbst durch.
+Frag mich in einfachen Worten immer nur eine Sache auf einmal. Empfiehl mir
+eine passende Option. Richte auf Wunsch Gemma 4 E2B lokal ein und stelle
+die Apps für meine Geräte bereit. Lass mich Passwörter selbst eingeben.
+Teste, was funktioniert, öffne Squirrel und zeig mir an einem Beispiel,
+wie ich damit arbeite und wie ich es morgen wieder starte.
+```
+
+Der Agent kann mit dem Browser starten und später die Windows-App oder die Android-Apps ergänzen. Gemma ist freiwillig. Für die Vorschau reichen Beispieldaten. [Was der Agent prüft](docs/agent-setup.md)
+
+<details>
+<summary>Copy the setup prompt in English</summary>
+
+```text
+Set up Squirrel for me from https://github.com/JekoDev/Squirrel
+Read docs/agent-setup.md first and perform the setup yourself.
+Ask one simple question at a time and recommend a suitable option.
+Offer local Gemma 4 E2B and prepare the apps I want for my devices.
+Let me enter passwords privately. Test the setup, open Squirrel and
+walk me through my first task and how to start again tomorrow.
+```
+
+</details>
 
 ## Schnellstart
 
@@ -47,7 +79,7 @@ Install [Node.js LTS for Windows](https://nodejs.org/en/download) version 24.13 
 Select **Continue**, leave **Advanced** closed and keep **Include sample data** checked. Enter your name, a username without spaces and a password of at least 12 characters twice. Select **Create account**. You should see four products and 123 units. Use sample data during preview. Sign out and press Enter in the launcher window to stop. Reopen the same launcher to keep your data.
 </details>
 
-**Try the browser sandbox** · The site and demo links above are planned for release. Until then, [build the product site](apps/landing/README.md) and open **Live demo** to receive, transfer and reserve sample stock. Each tab has its own reset button. AI and external actions are disabled. [Sandbox guide](apps/web/demo/README.md)
+**Try the [live demo](https://leafy-paw.com/squirrel/demo/)** · Receive, transfer and reserve sample stock in your browser. Each tab has its own reset button. AI and external actions are disabled. [Sandbox guide](apps/web/demo/README.md) · [Build the site](apps/landing/README.md)
 
 Where did those last three mugs go? **Squirrel** helps your team follow a delivery from the receiving dock to the shelf and out the door. Run it on your own server, open it in a browser and try a shift with sample stock.
 

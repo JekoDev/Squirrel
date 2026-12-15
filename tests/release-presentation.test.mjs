@@ -23,6 +23,25 @@ function movieSeconds(file) {
   return ticks/timescale;
 }
 
+test('both copyable agent prompts point to the repository and a setup guide with valid local links',async()=>{
+  const readme=(await readFile(new URL('../README.md',import.meta.url),'utf8')).replaceAll('\r\n','\n');
+  const section=readme.split('## Lass deinen Agenten einrichten')[1]?.split('\n## ')[0];
+  assert.ok(section);
+  const prompts=[...section.matchAll(/```text\n([\s\S]*?)\n```/g)];
+  assert.equal(prompts.length,2);
+  for(const [,prompt] of prompts){
+    for(const text of ['https://github.com/JekoDev/Squirrel','docs/agent-setup.md','Gemma 4 E2B']){
+      assert.ok(prompt.includes(text),text);
+    }
+  }
+  const guide=new URL('../docs/agent-setup.md',import.meta.url);
+  const instructions=await readFile(guide,'utf8');
+  for(const [,href] of instructions.matchAll(/\]\(([^)]+)\)/g)){
+    const url=new URL(href,guide);
+    if(url.protocol==='file:') assert.ok((await stat(url)).isFile(),href);
+  }
+});
+
 test('README links resolve and walkthroughs have screenshots, text and local video files',async()=>{
   const base=new URL('../README.md',import.meta.url);
   const md=await readFile(base,'utf8');

@@ -49,6 +49,26 @@ for(const samples of [false,true]) test('SQLite first setup persists sampleData=
   assert.deepEqual(audit.map(row=>JSON.parse(row.details_json)),[{sampleData:samples}]);
 });
 
+test('local Gemma selection survives a SQLite restart without inherited provider settings',async t=>{
+  const f=await fixture(t);
+  const setup=await f.bootstrap(true);
+  assert.equal(setup.statusCode,201);
+  const session=res=>({cookie:res.headers['set-cookie'].split(';')[0],'x-csrf-token':res.json().csrfToken});
+  const url='/api/v1/brain/configuration';
+  const local={providerKind:'ollama',baseUrl:'http://127.0.0.1:11434',model:'gemma4:e2b'};
+  const saved=await f.request({method:'PUT',url:url+'/local',headers:session(setup),payload:local});
+  assert.equal(saved.statusCode,200,saved.body);
+  await f.restart();
+  const login=await f.request({method:'POST',url:'/api/v1/auth/login',payload:{username:'owner',password:f.password}});
+  assert.equal(login.statusCode,200);
+  const config=await f.request({url,headers:session(login)});
+  assert.equal(config.statusCode,200);
+  assert.deepEqual(config.json().localConfiguration,local);
+  assert.equal(config.json().source,'tenant');
+  assert.equal(config.json().active.remote,false);
+  assert.equal(config.json().active.model,local.model);
+});
+
 test('only admins see workspace counts and the preview has no write method',async t=>{
   const f=await fixture(t);
   const url='/api/v1/admin/workspace/reset-preview';
