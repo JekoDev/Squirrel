@@ -1,5 +1,11 @@
 # Squirrel progress
 
+## 2026-12-15 · R23 order workflows
+
+The editor offers sales and purchase order creation as triggers. Select a warehouse and enter a fixed recipient before enabling a workflow. The sample warehouse is WH-MAIN. Changing the trigger preserves existing steps.
+
+After building the web app, run `node --import tsx scripts/check-order-workflows.mjs` with Chrome and Playwright Core. English keyboard and German touch checks covered preview, inactive save, reload, another warehouse and archive. SQLite and PostgreSQL workers produced one pending draft per order across two passes. The PostgreSQL case included a backorder. No live mail was sent. Production relay acceptance remains open.
+
 ## 2026-12-15 · R21 scanner preview
 
 Both Android preview packages built with separate application IDs. AAPT verified the scanner entry path `/scanner/` and main entry path `/`. The scanner preview SHA-256 is `21396a353adbb1cb64cc31a9bb698f9b77676eb9f43068395057938436734bb2`. Preview signing keys are disposable.

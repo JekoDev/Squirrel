@@ -984,6 +984,7 @@ test('PostgreSQL auth adapter enforces tenant RLS with a least-privilege runtime
       await verifyDashboard({app,post,admin,lead,dashboard,registry,ownerPool,runtimePool,actorId:setup.json().user.id});
       await verifyConnectors({app,post,admin,lead,connectors,runtimePool,actorId:setup.json().user.id,leadId});
       await verifyOrderCreation({ procurement, app, leadId, pickerId, ownerPool, runtimePool, catalog, actorId: setup.json().user.id, apiProduct, customer, post, lead, picker, admin });
+      await verifyOrderDrafts({app,post,admin,customer,runtime,queue:workflowQueue,submissions});
       await verifyTenantProvisioning({app,post,session,admin,actorId:setup.json().user.id,lead,leadId,runtimePool,ownerPool,registry,grantSql});
       const request = await post('/api/v1/warehouse-access-requests', east, picker);
       assert.equal(request.statusCode, 201);
@@ -2463,6 +2464,51 @@ async function verifyRuntime({app,post,admin,lead,picker,runtime,submissions,que
   assert.equal(submissions.length,1);
   assert.equal((await get('email-drafts',admin))[0].delivery,'accepted');
   assert.deepEqual(await new PostgresWorkflowRuntimeRepository(runtimePool,'tenant-b').listEmailDrafts('tenant-b'),[]);
+}
+
+async function verifyOrderDrafts({app,post,admin,customer,runtime,queue,submissions}) {
+  const before=submissions.length;
+  // Process earlier inventory fixtures before enabling the two new triggers.
+  const batch=()=>runWorkerBatch(queue,runtime,'order-test',{limit:100,now:new Date(Date.now()+60000).toISOString()});
+  for(let n=0;n<10;n++){
+    const result=await batch();
+    assert.equal(result.delivered,result.claimed);
+    if(result.claimed===0) break;
+    assert.ok(n<9,'fixture outbox did not drain');
+  }
+  for(const [id,eventType] of [['sales','orders.create_and_reserve'],['purchase','procurement.purchase_order.create']]){
+    const definition={schemaVersion:1,id,name:id,trigger:{eventType},steps:[
+      {id:'warehouse',kind:'condition',field:'event.payload.details.warehouseCode',operator:'equals',value:'E'},
+      {id:'draft',kind:'email_draft',recipient:id+'@example.test',subject:'Review {{orderNumber}}',
+        message:'Warehouse {{warehouseCode}}'+(id==='sales'?' · {{backorderedQuantity}}':'')},
+      {id:'send',kind:'email_send'},
+    ]};
+    const saved=await post('/api/v1/workflows',{definition,active:true},admin);
+    assert.equal(saved.statusCode,201,saved.body);
+  }
+  const create=async(path,payload)=>{
+    const response=await post('/api/v1/'+path,payload,{...admin,'idempotency-key':'flow-'+path});
+    assert.equal(response.statusCode,201,response.body);
+    return response.json();
+  };
+  const supplier=await create('suppliers',{name:'Workflow supplier'});
+  const input={warehouseId:'east',lines:[{sku:'FLOW-TOOLS',quantity:'1'}]};
+  const purchase=await create('purchase-orders',{...input,supplierId:supplier.id});
+  const sales=await create('orders',{...input,customerId:customer.id,allowBackorder:true});
+  const expected=[
+    ['purchase@example.test','Review '+purchase.orderNumber,'Warehouse E','pending'],
+    ['sales@example.test','Review '+sales.orderNumber,'Warehouse E · 1','pending'],
+  ];
+  for(let i=0;i<2;i++){
+    const result=await batch();
+    assert.equal(result.delivered,result.claimed);
+    assert.equal(result.runsCreated,i===0?2:0,JSON.stringify(result));
+    const drafts=await app.inject({url:'/api/v1/workflow-email-drafts',headers:admin});
+    assert.equal(drafts.statusCode,200,drafts.body);
+    assert.deepEqual(drafts.json().filter(d=>expected.some(row=>row[1]===d.subject))
+      .map(d=>[d.recipient,d.subject,d.message,d.delivery]).sort(),expected);
+    assert.equal(submissions.length,before);
+  }
 }
 
 async function verifyConnectors({app,post,admin,lead,connectors,runtimePool,actorId,leadId}) {

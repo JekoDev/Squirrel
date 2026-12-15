@@ -36,6 +36,11 @@ Jede Zeile bleibt bis zur belegten Abnahme offen. Verlinke bei Abschluss Impleme
 
 Die Auswahl erweitert den bisherigen Umfang. Sie zieht beispielsweise keine vollständige SAP-Synchronisation aus der CSV-Funktion und keine komplette Rechnungsstellung aus der Auftragsbestätigung nach sich. Bestehende Vorgaben zu Finanzfunktionen, KI-Abdeckung, Betrieb und Tests gelten unabhängig davon.
 
+### Bestellereignisse im Editor (R23)
+
+- [x] [Browsertest](../scripts/check-order-workflows.mjs) für Kundenauftrag und Lieferantenbestellung mit Vorschau, Speichern, Neuladen, Lagerfilter und Archivierung. Die [SQLite-](../tests/api.test.mjs) und [PostgreSQL-Tests](../tests/postgres-auth.integration.test.mjs) prüfen die über die API erstellten Bestellungen und die wartenden Entwürfe nach zwei Worker-Durchläufen.
+- [ ] Mit dem für die Installation vorgesehenen Maildienst und freigegebenem Testempfänger die Zustellung nach ausdrücklicher Freigabe prüfen. Die lokale Prüfung verwendet einen simulierten Dienst.
+
 ### Medien vor der Veröffentlichung (R24)
 
 - [x] Am 14.12.2026 auf Basis von `cf60147` neun Ansichten mit Chrome aus einer flüchtigen SQLite-Demo aufgenommen. [Mobile Einrichtung](screenshots/setup-mobile.png) zeigt die Beispieldaten, [Anmeldung](screenshots/login.png) den Authenticator und [Übersicht](screenshots/overview.png) den Nachrichteneingang. Die Landingpage enthält dieselbe Übersichtsdatei. Die vier [Designstudien](../screenshots/README.md) bleiben separat.
@@ -47,4 +52,5 @@ Für neue Aufnahmen zuerst das Web-Frontend bauen. Mit installiertem `playwright
 - [x] [Nordlicht-Banner](squirrel-aurora.svg) und Vorteilstabelle lokal in Chrome mit 390 und 1280 Pixeln geprüft. Die [Brain-Aufnahme](recordings/brain-product.mp4) zeigt die Hilfesuche, einen Entwurf mit lokalem Gemma 4 E2B und das ausdrückliche Speichern. [Modelltest](../BENCHMARKS.md) und [Einrichtung](brain.md).
 
 - [x] [Screenshot](screenshots/workflow-editor.png) und [Workflow-Aufnahme](recordings/stock-review.mp4) am 14.12.2026 mit der Ereignisauswahl aktualisiert. Der Vergleich der Abweichung mit dem Text „0“ führt bei „-1“ zur wartenden Freigabe. Bei weiteren Änderungen am Editor vor Veröffentlichung erneut prüfen.
-- [ ] Den fertigen README-Entwurf mit den neuen Aufnahmen auf Desktop und Mobilgeräten prüfen. Laufzeiten, Bildbeschreibungen und Links abgleichen. Nur synthetische Daten verwenden und alle sichtbaren Inhalte sowie Metadaten vor der Freigabe prüfen.
+- [x] GitHub-README bei 390 und 1440 Pixeln geprüft. Sieben Bilder geladen, Sprungmarken vorhanden, beide Tabellen ohne horizontales Überlaufen. Die früheren Videolinks öffneten die GitHub-Dateiansicht. Die direkten MP4s auf der Landingpage stimmen bytegenau mit den lokalen Dateien überein und liefen in Chrome bis zum Ende. Die Laufzeiten von 24,88, 8,04 und 11,56 Sekunden entsprechen den gerundeten Angaben. [Lokaler Test](../tests/release-presentation.test.mjs).
+- [ ] Nach dem Push die direkten Videolinks in der veröffentlichten README erneut prüfen. Die vollständige Sichtprüfung der Aufnahmen bleibt separat offen.

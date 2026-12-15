@@ -3,6 +3,31 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {configuredMailRelay} from '../apps/api/src/workflow-mail.ts';
 import {planWorkflow,parseWorkflowDefinition,WorkflowDefinitionError} from '../packages/domain/src/workflows.ts';
+import {workflowEventPresets} from '../packages/domain/src/workflow-events.ts';
+
+for(const eventType of ['orders.create_and_reserve','procurement.purchase_order.create']){
+  test(eventType+' filters the warehouse, renders a bounded draft and keeps delivery pending',()=>{
+    const preset=workflowEventPresets.find(p=>p.eventType===eventType);
+    const definition=parseWorkflowDefinition({schemaVersion:1,id:'order-review',name:'Orders',trigger:{eventType},steps:[
+      {id:'site',kind:'condition',field:'event.payload.details.warehouseCode',operator:'equals',value:'WH-MAIN'},
+      {id:'draft',kind:'email_draft',recipient:'ops@example.test',subject:'Order {{orderNumber}}',
+        message:'Warehouse {{warehouseCode}}'+(preset.aggregateType==='order'?' · {{backorderedQuantity}}':'')},
+      {id:'send',kind:'email_send'},
+    ]});
+    const plan=details=>planWorkflow(definition,{id:'event-1',tenantId:'tenant',eventType,
+      aggregateType:preset.aggregateType,aggregateId:'order-1',occurredAt:'2026-12-15T12:00:00Z',
+      payload:{actorId:'staff',details}});
+    const result=plan(preset.details);
+    assert.equal(result.steps[1].result.subject,'Order '+preset.details.orderNumber);
+    assert.equal(result.steps[1].result.message,'Warehouse WH-MAIN'+(preset.aggregateType==='order'?' · 3':''));
+    assert.equal(result.steps[1].result.delivery,'pending');
+    assert.equal(result.steps[2].result.requiresAdminConfirmation,true);
+    assert.equal(plan({...preset.details,warehouseCode:'OTHER'}).steps[1].status,'skipped');
+    const incomplete=plan({...preset.details,orderNumber:null});
+    assert.deepEqual(incomplete.steps[1].result.fields,['orderNumber']);
+    assert.equal(incomplete.steps[2].status,'skipped');
+  });
+}
 
 test('mail relay requires explicit tenant, recipient and HTTPS acceptance',async()=>{
   const config={SQUIRREL_MAIL_TENANT:'a',SQUIRREL_MAIL_RECIPIENTS:'ops@example.test, review@example.test',

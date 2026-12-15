@@ -21,7 +21,7 @@
 
 **Open source · [MIT License](LICENSE)** · [Deutsch zum Einstieg](#schnellstart)
 
-> **Development preview** · Try Squirrel with sample data on a trusted local machine. Production deployment and physical device checks are still in progress. [Security policy](SECURITY.md#report-a-vulnerability-privately) · [Release checklist](RELEASE_SECURITY_CHECKLIST.md)
+> **Development preview** · Try Squirrel with sample data on a trusted local machine. Production deployment and physical device checks are still in progress. [Security policy](SECURITY.md#report-a-vulnerability-privately) · [Release scope](docs/release-1.0.md) · [Release checklist](RELEASE_SECURITY_CHECKLIST.md)
 
 ## Schnellstart
 
@@ -65,21 +65,20 @@ Try the built-in help first. For product drafts, [download Gemma 4 E2B via Ollam
 
 ![Warehouse overview showing four active SKUs, 123 units on hand, one open order and the latest movements](docs/screenshots/overview.png)
 
-> **Pre-release** · Try the demo locally with sample data. Production deployment and the public security review are still pending. [Release scope](docs/release-1.0.md) · [Security](SECURITY.md)
-
 ## See it in action
 
-[![Squirrel Brain shows the help answer and an unsaved Pine Mug draft for SKU PINE-042](docs/screenshots/brain-product.png)](docs/recordings/brain-product.mp4)
+[![Squirrel Brain shows the help answer and an unsaved Pine Mug draft for SKU PINE-042](docs/screenshots/brain-product.png)](https://leafy-paw.com/squirrel/brain-product.mp4)
 
-**[Watch the 25-second Brain demo · MP4](docs/recordings/brain-product.mp4)**  
+**[Watch the 25-second Brain demo · MP4](https://leafy-paw.com/squirrel/brain-product.mp4)**
+
 Ask where to add a user, then ask for a new product. The help catalog answers the first question. Gemma 4 E2B Q4_K_M running locally in llama.cpp prepares the Pine Mug draft. Check the reorder point of 5 and safety stock of 2 before selecting **Create product**. [Compare local model tests](BENCHMARKS.md).
 
 | Find stock across two locations | Preview a human approval |
 | --- | --- |
-| [![Inventory lookup for the Forest Moss Planter](docs/screenshots/local-stock.png)](docs/recordings/find-stock.mp4) | [![Stock count workflow paused at the approval step](docs/screenshots/workflow-editor.png)](docs/recordings/stock-review.mp4) |
-| [Watch the 8-second MP4](docs/recordings/find-stock.mp4) · Ask Squirrel Brain for `Stock SKU MOSS-001`. The built-in lookup shows 45 on hand, 3 reserved and 42 available. | [Watch the 12-second MP4](docs/recordings/stock-review.mp4) · Compare the stock count variance with the text `0`. The sample variance is `-1`, so the preview waits for human approval before notifying anyone. |
+| [![Inventory lookup for the Forest Moss Planter](docs/screenshots/local-stock.png)](https://leafy-paw.com/squirrel/find-stock.mp4) | [![Stock count workflow paused at the approval step](docs/screenshots/workflow-editor.png)](https://leafy-paw.com/squirrel/stock-review.mp4) |
+| [Watch the 8-second MP4](https://leafy-paw.com/squirrel/find-stock.mp4) · Ask Squirrel Brain for `Stock SKU MOSS-001`. The built-in lookup shows 45 on hand, 3 reserved and 42 available. | [Watch the 12-second MP4](https://leafy-paw.com/squirrel/stock-review.mp4) · Compare the stock count variance with the text `0`. The sample variance is `-1`, so the preview waits for human approval before notifying anyone. |
 
-All three recordings use the running app with synthetic data. They are silent and can be downloaded for offline viewing.
+All three clips are silent and show the running app with sample data. To watch offline, open the MP4 files in the [recordings folder](docs/recordings/) of your downloaded project.
 
 <details>
 <summary>First run and mobile views</summary>

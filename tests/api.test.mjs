@@ -1808,6 +1808,45 @@ test('help provides local bilingual instructions scoped to the signed-in role',a
 
 });
 
+test('order workflows turn real sales and purchase events into separate pending drafts exactly once', async t => {
+  const sent=[];
+  const app=await createApp(t,{mailRelay:{allows:()=>true,submit:async request=>{sent.push(request);}}});
+  for(const [id,eventType] of [['sales','orders.create_and_reserve'],['purchase','procurement.purchase_order.create']]){
+    const definition={schemaVersion:1,id,name:id,trigger:{eventType},steps:[
+      {id:'warehouse',kind:'condition',field:'event.payload.details.warehouseCode',operator:'equals',value:'WH-MAIN'},
+      {id:'draft',kind:'email_draft',recipient:id+'@example.test',subject:'Review {{orderNumber}}',
+        message:'Warehouse {{warehouseCode}}'+(id==='sales'?' · {{backorderedQuantity}}':'')},
+      {id:'send',kind:'email_send'},
+    ]};
+    const saved=await app.inject({method:'POST',url:'/api/v1/workflows',payload:{definition,active:true}});
+    assert.equal(saved.statusCode,201,saved.body);
+  }
+  const supplier=await post(app,'/api/v1/suppliers',{name:'Workflow supplier'},'flow-supplier');
+  assert.equal(supplier.statusCode,201,supplier.body);
+  const lines=[{sku:'MOSS-001',quantity:'1'}];
+  const purchase=await post(app,'/api/v1/purchase-orders',{supplierId:supplier.json().id,lines},'flow-purchase');
+  const sales=await post(app,'/api/v1/orders',{customerName:'Workflow customer',lines},'flow-sales');
+  for(const response of [purchase,sales]){
+    assert.equal(response.statusCode,201,response.body);
+    assert.ok(response.json().orderNumber);
+  }
+  const db=new DatabaseSync(app.dbPath);
+  try {
+    const queue=new SqliteWorkflowQueueRepository(db);
+    const runtime=new SqliteWorkflowRuntimeRepository(db,new SqliteAuditEventRepository(db),queue);
+    for(let i=0;i<2;i++){
+      await runWorkerBatch(queue,runtime,'order-test',{limit:100});
+      const drafts=await app.inject('/api/v1/workflow-email-drafts');
+      assert.equal(drafts.statusCode,200,drafts.body);
+      assert.deepEqual(drafts.json().map(d=>[d.recipient,d.subject,d.message,d.delivery]).sort(),[
+        ['purchase@example.test','Review '+purchase.json().orderNumber,'Warehouse WH-MAIN','pending'],
+        ['sales@example.test','Review '+sales.json().orderNumber,'Warehouse WH-MAIN · 0','pending'],
+      ]);
+      assert.deepEqual(sent,[]);
+    }
+  } finally {db.close();}
+});
+
 test('workflow product preview matches real product events without sending duplicate notifications', async t => {
   const sent=[];
   let enabled=false;

@@ -296,7 +296,8 @@ function requireSafeFieldPath(value: unknown): string {
   return field;
 }
 
-export const workflowDraftFields: ReadonlySet<string> = new Set(['sku','category','location','lotCode','variance','counted','name','uom','reorderPoint']);
+export const workflowDraftFields: ReadonlySet<string> = new Set(['sku','category','location','lotCode','variance','counted','name','uom','reorderPoint',
+  'orderNumber','warehouseCode','reservationCount','backorderLineCount','backorderedQuantity']);
 const mailToken = /\{\{([A-Za-z]+)\}\}/g;
 
 function parseMailTemplate(value: unknown, subject: boolean) {

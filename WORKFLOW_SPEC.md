@@ -102,7 +102,9 @@ Definition management and approval decisions are server-authorized. A browser, m
 
 ## Visual editing
 
-The event selector offers stock count posting and product creation, update and import alongside custom names. New count conditions compare variance to the string "0". New product conditions compare category to the example "Plants". Switching templates keeps existing conditions and manually edited sample data. Load example resets the sample. Review conditions before activation.
+The event selector offers stock count posting, product creation, update and import, sales orders and purchase orders alongside custom names. New count conditions compare variance to the string "0". New product conditions compare category to the example "Plants". New order conditions compare the warehouse code to the sample "WH-MAIN". Choose your own warehouse before activating the workflow. Switching templates keeps existing conditions and manually edited sample data. Load example resets the sample. Review conditions before activation.
+
+Both order templates provide `{{orderNumber}}` and `{{warehouseCode}}`. Sales orders also provide `{{reservationCount}}`, `{{backorderLineCount}}` and `{{backorderedQuantity}}`. A sales order can include backorders. These triggers do not imply payment or shipment. A draft requires a fixed recipient and sending still requires separate approval.
 
 The graph edits the same ordered version 1 steps as the form and preview. Each connector inserts at its position, including before the first step. Dropping a node onto a connector moves the existing step with its settings. Keyboard and touch users can use the move buttons. Selecting a node focuses its parameter form. Preview states are keyed by step ID and edits invalidate the plan. There are no independent graph coordinates or executable expressions.
 

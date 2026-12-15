@@ -5730,9 +5730,12 @@ function WorkflowsPage({ workflows, t, onAction }: {
     let suffix = definition.steps.length + 1;
     let id = `${kind}-${suffix}`;
     while (definition.steps.some((step) => step.id === id)) { suffix += 1; id = `${kind}-${suffix}`; }
+    const orderPreset=preset?.aggregateType==='order'||preset?.aggregateType==='purchase_order';
     const step: WorkflowStep = kind === 'condition'
       ? preset?.aggregateType === 'inventory_movement'
         ? { id, kind, field: 'event.payload.details.variance', operator: 'not_equals', value: '0' }
+        : orderPreset
+          ? {id,kind,field:'event.payload.details.warehouseCode',operator:'equals',value:preset.details.warehouseCode}
         : preset
           ? { id, kind, field: 'event.payload.details.category', operator: 'equals', value: preset.details.category }
           : 'eventType' in definition.trigger
@@ -5743,7 +5746,7 @@ function WorkflowsPage({ workflows, t, onAction }: {
         : kind === 'brain_rewrite' ? {id,kind,tone:'concise'}
         : kind === 'email_send' ? {id,kind}
         : kind === 'email_draft'
-          ? {id,kind,recipient:'',subject:t('flowDefaultSubject'),message:t('flowDefaultBody')}
+          ? {id,kind,recipient:'',subject:t(orderPreset?'flowOrderSubject':'flowDefaultSubject'),message:t(orderPreset?'flowOrderBody':'flowDefaultBody')}
           : { id, kind, severity: 'notice', title: t('workflowDefaultTitle'), message: t('workflowDefaultMessage') };
     setDefinition((current) => ({ ...current, steps: [...current.steps.slice(0,at),step,...current.steps.slice(at)] }));
     setPlan(null);

@@ -2,6 +2,8 @@ export type Locale = 'en' | 'de';
 
 const messages = {
   en: {
+    flowSalesOrderCreated:'Sales order created',flowPurchaseOrderCreated:'Purchase order created',
+    flowOrderSubject:'New order {{orderNumber}}',flowOrderBody:'Please review order {{orderNumber}} in warehouse {{warehouseCode}}.',
     archivedProducts:'Archived products', purgeProduct:'Delete permanently', productPurged:'Product permanently deleted.',
     confirmPurge:'Only unused products can be deleted. Audit records remain. Type the SKU to confirm.',
     linkedProduct:'This product has linked records and must stay archived.',
@@ -159,6 +161,8 @@ const messages = {
     putawayTaskFailed: 'The putaway task could not be completed.', putawayQueuedOffline: 'Putaway move saved on this device. It will sync when Squirrel is reachable.', offlinePutawayTitle: 'Offline putaway', offlinePutawaySubtitle: 'Complete cached open putaway tasks in warehouses you can edit.', offlinePutawayValidationNote: 'Moves stay on this device until the server rechecks task status, quantity, permissions, and source/destination scans. Stock changes only after confirmation.', offlinePutawayQuantityError: 'Enter a positive quantity within the cached remaining amount, using at most three decimal places.', offlinePutawaySourceScanError: 'Scan the exact cached source location code.', offlinePutawayDestinationScanError: 'Choose a cached allowed destination and scan its exact location code.', offlinePutawaySerialError: 'Enter unique serial numbers from the cached task, one per whole unit.', offlinePutawayNoTasks: 'No open putaway tasks for editable warehouses are available in cached data.', offlinePutawayAllQueued: 'Every cached putaway task already has a move waiting to sync.', queueOfflinePutaway: 'Save putaway for sync', offlinePutawayQueueTitle: 'Offline putaway queue', offlinePutawayQueueSubtitle: 'The server rechecks each move before changing stock. Conflicts stay here for review.', offlinePutawayQueued: 'Waiting to sync', offlinePutawayReview: 'Needs review', offlinePutawaySubmitted: 'Sent · refresh needed', removeOfflinePutaway: 'Remove', offlinePutawaySerialsAvailable: 'Available serial numbers',
   },
   de: {
+    flowSalesOrderCreated:'Kundenauftrag angelegt',flowPurchaseOrderCreated:'Lieferantenbestellung angelegt',
+    flowOrderSubject:'Neuer Vorgang {{orderNumber}}',flowOrderBody:'Bitte prüfe den Vorgang {{orderNumber}} im Lager {{warehouseCode}}.',
     archivedProducts:'Archivierte Artikel', purgeProduct:'Endgültig löschen', productPurged:'Artikel endgültig gelöscht.',
     confirmPurge:'Nur unbenutzte Artikel können gelöscht werden. Prüfprotokolle bleiben erhalten. Gib zur Bestätigung die SKU ein.',
     linkedProduct:'Dieser Artikel ist mit anderen Daten verknüpft und muss im Archiv bleiben.',

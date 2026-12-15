@@ -27,6 +27,8 @@ test('README links resolve and walkthroughs have screenshots, text and local vid
   const md=await readFile(base,'utf8');
   const links=new Set([...md.matchAll(/(?:\]\(|(?:href|src)=")([^"\s)]+)/g)].map(match=>match[1]));
   const videos=[];
+  const mediaBase='https://leafy-paw.com/squirrel/';
+  assert.ok(links.has('docs/recordings/'));
   assert.ok(links.has('https://leafy-paw.com/squirrel/'));
   assert.ok(links.has('https://leafy-paw.com/squirrel/demo/'));
   for (const link of links) {
@@ -34,10 +36,13 @@ test('README links resolve and walkthroughs have screenshots, text and local vid
       assert.ok(md.toLowerCase().includes('## '+link.slice(1).replaceAll('-',' ')),link);
       continue;
     }
-    const target=new URL(link,base);
+    const video=link.endsWith('.mp4');
+    if(video) assert.match(link,/^https:\/\/leafy-paw\.com\/squirrel\/[a-z-]+\.mp4$/);
+    const target=new URL(video ? 'docs/recordings/'+link.slice(mediaBase.length) : link,base);
     if (target.protocol!=='file:') continue;
-    assert.ok((await stat(target)).size>0,link);
-    if (link.endsWith('.mp4')) {
+    const info=await stat(target);
+    assert.ok(link.endsWith('/') ? info.isDirectory() : info.isFile() && info.size>0,link);
+    if (video) {
       const file=await readFile(target);
       assert.equal(file.toString('ascii',4,8),'ftyp');
       assert.ok(movieBox(file,'mdat').length>0,link);
@@ -54,8 +59,7 @@ test('README links resolve and walkthroughs have screenshots, text and local vid
       assert.equal(file.toString('ascii',file.length-8,file.length-4),'IEND');
     }
   }
-  assert.ok(videos.includes('docs/recordings/brain-product.mp4'));
-  assert.ok(videos.length>=3);
+  for(const name of ['brain-product','find-stock','stock-review']) assert.ok(videos.includes(mediaBase+name+'.mp4'));
   assert.match(md, /docs\/squirrel-aurora\.svg/);
   assert.match(md, /https:\/\/ollama\.com\/library\/gemma4:e2b/);
 });
