@@ -107,6 +107,18 @@ async function check(mobile){
     await open();
     await activate(toggle(edit));
     assert.equal(await field.inputValue(),'8');
+    const product=page.locator('.catalog-item').filter({has:page.locator('.catalog-item-heading strong',{hasText:sku})});
+    await activate(product.locator('.catalog-item-heading button'));
+    await product.waitFor({state:'detached'});
+    await activate(page.locator('.catalog-archive'));
+    await activate(product.locator('.catalog-purge summary'));
+    const confirmation=product.locator('[name=confirmSku]');
+    await confirmation.fill('wrong');
+    assert.equal(await confirmation.evaluate(input=>input.validity.valid),false);
+    await confirmation.fill(sku);
+    await activate(product.locator('.catalog-purge button'));
+    await product.waitFor({state:'detached'});
+    assert.ok(!(await (await ctx.request.get(origin+'/api/v1/catalog')).json()).products.some(p=>p.sku===sku));
     assert.deepEqual(errors,[]);
     console.log('Passed',mobile?'German touch':'English keyboard','create, validation, collapse, save, independent drafts and reload');
   } finally { await ctx.close(); await app.close(); }

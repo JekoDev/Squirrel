@@ -67,6 +67,7 @@ GRANT UPDATE (status, assigned_user_id, assigned_by, assigned_at, version, updat
 GRANT UPDATE (reserved_milli, version, updated_at) ON TABLE public.stock_balances, public.lot_balances TO squirrel_runtime;
 GRANT SELECT, INSERT ON TABLE public.warehouses TO squirrel_runtime;
 GRANT SELECT, INSERT ON TABLE public.products, public.locations TO squirrel_runtime;
+GRANT EXECUTE ON FUNCTION public.purge_archived_product(text,text,bigint,text) TO squirrel_runtime;
 GRANT INSERT ON TABLE public.lots, public.serial_units TO squirrel_runtime;
 GRANT SELECT ON TABLE public.lots, public.lot_balances TO squirrel_runtime;
 GRANT UPDATE (context_note) ON TABLE public.products, public.lots, public.locations TO squirrel_runtime;

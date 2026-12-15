@@ -133,6 +133,14 @@ export const squirrelHelpGuides: readonly BrainHelpGuide[] = [
     denied: { en: 'Sign in with an account that can request warehouse access.', de: 'Melde dich mit einem Konto an, das Lagerzugriff anfragen darf.' },
   },
   {
+    id: 'product-archive', permission: 'catalog.manage',
+    keywords: ['archive product','delete product','restore product','artikel löschen','artikel archivieren','artikel wiederherstellen','archivierte artikel'],
+    title: {en:'Archive or delete a product',de:'Artikel archivieren oder löschen'},
+    audience: {en:'Catalog managers. Only administrators can permanently delete.',de:'Stammdatenverwaltung. Nur Admins dürfen endgültig löschen.'},
+    instruction: {en:'In Catalog, deactivate a product with zero stock. Open Archived products to reactivate it. To permanently delete an unused product, an administrator must enter its exact SKU. Linked records and audit history are protected.',de:'Deaktiviere unter Stammdaten einen Artikel ohne Bestand. Unter Archivierte Artikel kannst du ihn wieder aktivieren. Zum endgültigen Löschen eines unbenutzten Artikels muss ein Admin die genaue SKU eingeben. Verknüpfte Daten und Prüfprotokolle bleiben geschützt.'},
+    denied: {en:'Ask a catalog manager.',de:'Bitte die Stammdatenverwaltung um Hilfe.'},
+  },
+  {
     id: 'catalog', permission: 'catalog.manage',
     keywords: ['catalog', 'product', 'products', 'item', 'items', 'sku', 'barcode', 'location', 'locations', 'bin', 'artikel', 'stammdaten', 'lagerplatz', 'lagerplaetze', 'produkt', 'advanced settings', 'erweiterte einstellungen', 'safety stock', 'sicherheitsbestand'],
     title: { en: 'Manage products and locations', de: 'Artikel und Lagerplätze verwalten' },

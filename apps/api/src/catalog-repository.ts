@@ -43,6 +43,7 @@ export type LocationListItem = {
 };
 
 export interface CatalogRepository {
+  purgeProduct(context:CatalogContext, productId:string, version:number, confirmSku:string):Promise<void>;
   setNote(context:CatalogContext, input:NoteUpdate, author:string):Promise<Note|null>;
   setHandling(context: CatalogContext, productId: string, input: MarkerUpdate): Promise<Handling>;
   listProducts(tenantId: string): Promise<ProductListItem[]>;
@@ -438,6 +439,27 @@ export class SqliteCatalogRepository implements CatalogRepository {
           resourceId:id,details:{productId,before,after},occurredAt:isoNow()});
       }
       return after;
+    });
+  }
+
+  async purgeProduct(context:CatalogContext, productId:string, version:number, confirmSku:string) {
+    await this.transaction(async()=>{
+      const current=this.db.prepare('SELECT sku,active,version FROM products WHERE tenant_id=? AND id=?')
+        .get(context.tenantId,productId) as Row|undefined;
+      if(!current) throw new DomainError('PRODUCT_NOT_FOUND','Product was not found.',404);
+      if(Number(current.active)!==0 || Number(current.version)!==version || current.sku!==confirmSku)
+        throw new DomainError('PRODUCT_PURGE_CONFLICT','Verify the archived SKU and current version.',409);
+      try {
+        const deleted=this.db.prepare('DELETE FROM products WHERE tenant_id=? AND id=? AND active=0 AND version=? AND sku=?')
+          .run(context.tenantId,productId,version,confirmSku);
+        if(deleted.changes!==1) throw new DomainError('PRODUCT_PURGE_CONFLICT','Product changed.',409);
+      } catch(error) {
+        if((error as {errcode?:number}).errcode===787)
+          throw new DomainError('PRODUCT_IN_USE','Linked records must be retained. Keep this product archived.',409);
+        throw error;
+      }
+      await this.auditEvents.append({tenantId:context.tenantId,actorId:context.actorId,action:'catalog.product.purge',
+        resourceType:'product',resourceId:productId,details:{sku:confirmSku,version}});
     });
   }
 

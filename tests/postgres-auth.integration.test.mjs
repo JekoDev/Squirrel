@@ -500,6 +500,14 @@ test('PostgreSQL auth adapter enforces tenant RLS with a least-privilege runtime
     const catalog = new PostgresCatalogRepository(runtimePool);
     const catalogAdmin = { tenantId: tenantA, actorId: 'user-a' };
     const catalogTenantBAdmin = { tenantId: tenantB, actorId: 'user-b' };
+    const unused=await catalog.createProduct(catalogAdmin,{sku:'PG-UNUSED',name:'Unused',category:'Test',uom:'pcs',reorderPoint:'0'});
+    await assert.rejects(catalog.purgeProduct(catalogAdmin,unused.id,unused.version,unused.sku),{code:'PRODUCT_PURGE_CONFLICT'});
+    const archived=await catalog.updateProduct(catalogAdmin,unused.id,{version:unused.version,active:false});
+    await assert.rejects(catalog.purgeProduct({...catalogAdmin,actorId:'manager-a'},unused.id,archived.version,unused.sku),{code:'PRODUCT_PURGE_CONFLICT'});
+    await assert.rejects(catalog.purgeProduct(catalogTenantBAdmin,unused.id,archived.version,unused.sku),{code:'PRODUCT_NOT_FOUND'});
+    await assert.rejects(catalog.purgeProduct(catalogAdmin,unused.id,archived.version,'WRONG'),{code:'PRODUCT_PURGE_CONFLICT'});
+    await catalog.purgeProduct(catalogAdmin,unused.id,archived.version,unused.sku);
+    await assert.rejects(catalog.purgeProduct(catalogAdmin,unused.id,archived.version,unused.sku),{code:'PRODUCT_NOT_FOUND'});
     const productA = await catalog.createProduct(catalogAdmin, {
       sku: 'PG-CATALOG-01', name: 'PostgreSQL Catalog Item', category: 'Integration', uom: 'pcs',
       reorderPoint: '2', safetyStock: '0.5', unitVolumeCm3: 10, salePrice: '12.50', taxRateBps: 1900, trackingMode: 'serial',

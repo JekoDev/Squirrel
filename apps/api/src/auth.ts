@@ -81,6 +81,7 @@ const routePermissions: Record<string, string> = {
   'POST /api/v1/bridge/products/import/preview': 'catalog.manage',
   'POST /api/v1/bridge/products/import': 'catalog.manage',
   'PATCH /api/v1/products/:productId': 'catalog.manage',
+  'POST /api/v1/products/:productId/purge': 'catalog.purge',
   'PUT /api/v1/inventory/note': 'catalog.manage',
   'PUT /api/v1/products/:productId/handling': 'catalog.manage',
   'GET /api/v1/products/:productId/suppliers': 'procurement.manage',

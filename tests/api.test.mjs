@@ -2500,6 +2500,37 @@ test('dashboard layouts support validated drafts, publication, breakpoints and r
   assert.equal(latest.json().revisionId, publishRestored.json().revisionId);
 });
 
+test('purging requires an archived product, matching SKU, current version and no references', async t=>{
+  const app=await createApp(t);
+  const create=()=>app.inject({method:'POST',url:'/api/v1/products',
+    payload:{sku:'UNUSED-01',name:'Unused',category:'Test',uom:'pcs',reorderPoint:'0'}});
+  const {id,sku,version}=(await create()).json();
+  const url='/api/v1/products/'+id;
+  const purge=(v,confirmSku)=>app.inject({method:'POST',url:url+'/purge',payload:{version:v,confirmSku}});
+  assert.equal((await purge(version,sku)).statusCode,409);
+  const archived=(await app.inject({method:'PATCH',url,payload:{version,active:false}})).json();
+  assert.equal((await purge(archived.version,'WRONG')).statusCode,409);
+  assert.equal((await purge(version,sku)).statusCode,409);
+  assert.equal((await purge(archived.version,sku)).statusCode,200);
+  assert.equal((await purge(archived.version,sku)).statusCode,404);
+  const replacement=await create();
+  assert.equal(replacement.statusCode,201);
+  const product=replacement.json();
+  const supplierId=(await post(app,'/api/v1/suppliers',{name:'Archive Supplier'},'archive-supplier')).json().id;
+  const linkedUrl='/api/v1/products/'+product.id;
+  const link=await app.inject({method:'PUT',url:linkedUrl+'/suppliers',payload:{
+    expectedVersion:product.version,suppliers:[{supplierId,unitCost:'2.25',currencyCode:'EUR',orderMultiple:'2',
+      minimumOrderQuantity:'2',leadTimeDays:4,preferred:true}]}});
+  assert.equal(link.statusCode,200,link.body);
+  const current=(await app.inject('/api/v1/catalog')).json().products.find(p=>p.id===product.id);
+  const inactive=await app.inject({method:'PATCH',url:linkedUrl,payload:{version:current.version,active:false}});
+  assert.equal(inactive.statusCode,200,inactive.body);
+  const denied=await app.inject({method:'POST',url:linkedUrl+'/purge',payload:{version:inactive.json().version,confirmSku:sku}});
+  assert.equal(denied.statusCode,409,denied.body);
+  assert.equal(denied.json().error.code,'PRODUCT_IN_USE');
+  assert.ok((await app.inject('/api/v1/catalog')).json().products.some(p=>p.id===product.id&&!p.active));
+});
+
 test('catalog management creates and versions products and locations without hiding live stock', async (t) => {
   const app = await createApp(t);
   const initialCatalog = await app.inject('/api/v1/catalog');

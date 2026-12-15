@@ -24,6 +24,10 @@ body { min-width: 0; }
 .sandbox input,.sandbox select,.sandbox label { min-width: 0; width: 100%; }
 .sandbox input,.sandbox select { font-size: 16px; min-height: 44px; padding: 8px; border-radius: 8px; border: 1px solid #aebfb7; }
 .sandbox .button { min-height: 42px; }
+.demo-strip select { width:auto; min-height:42px; }
+.sandbox .demo-delete { background:#a62832; color:white; }
+.sandbox .demo-delete:hover { background:#881923; }
+.sandbox .panel input[type=search] { margin-top:12px; }
 .demo-order { margin-top: 18px; padding: 16px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
 .demo-order span { flex: 1 1 220px; }
 .sandbox li { padding: 8px; overflow-wrap: anywhere; }

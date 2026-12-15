@@ -164,6 +164,16 @@ Regenerate this file after changing the help catalog with `pnpm docs:guide`.
 
 **If access is denied / Bei fehlendem Zugriff:** Sign in with an account that can request warehouse access. Melde dich mit einem Konto an, das Lagerzugriff anfragen darf.
 
+## Archive or delete a product / Artikel archivieren oder löschen
+
+**Access / Zugriff:** Catalog managers. Only administrators can permanently delete. Stammdatenverwaltung. Nur Admins dürfen endgültig löschen.
+
+**English:** In Catalog, deactivate a product with zero stock. Open Archived products to reactivate it. To permanently delete an unused product, an administrator must enter its exact SKU. Linked records and audit history are protected.
+
+**Deutsch:** Deaktiviere unter Stammdaten einen Artikel ohne Bestand. Unter Archivierte Artikel kannst du ihn wieder aktivieren. Zum endgültigen Löschen eines unbenutzten Artikels muss ein Admin die genaue SKU eingeben. Verknüpfte Daten und Prüfprotokolle bleiben geschützt.
+
+**If access is denied / Bei fehlendem Zugriff:** Ask a catalog manager. Bitte die Stammdatenverwaltung um Hilfe.
+
 ## Manage products and locations / Artikel und Lagerplätze verwalten
 
 **Access / Zugriff:** Administrators and warehouse managers can manage the catalog; warehouse changes require access to that warehouse. Admins und Lagerleiter können Stammdaten verwalten; für Lageränderungen ist Zugriff auf das jeweilige Lager nötig.

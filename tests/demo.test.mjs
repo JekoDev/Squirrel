@@ -1,6 +1,25 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {initial, apply, restore, reserved} from '../apps/web/demo/state.ts';
+import {initial, apply, restore, reserved, purge} from '../apps/web/demo/state.ts';
+
+test('only the simulated admin can purge an archived, unused product including its cached edits',()=>{
+  const sku='TEMP-001';
+  const created={kind:'create',sku,name:'Temporary'};
+  const archive={kind:'archive',sku};
+  const actions=[created,{kind:'rename',sku,name:'Changed'},archive];
+  const {state}=restore(JSON.stringify(actions));
+  assert.throws(()=>apply(initial(),created,'operator'));
+  assert.throws(()=>apply(state,{kind:'reactivate',sku},'operator'));
+  assert.throws(()=>apply(state,{kind:'receive',sku,bin:0,qty:1}));
+  assert.throws(()=>purge(actions,sku,sku,'operator'));
+  assert.throws(()=>purge(actions,sku,'wrong','admin'));
+  assert.throws(()=>purge([created],sku,sku,'admin'));
+  assert.deepEqual(purge(actions,sku,sku,'admin'),{state:initial(),actions:[]});
+  const used=[created,{kind:'receive',sku,bin:0,qty:1}];
+  assert.throws(()=>restore(JSON.stringify([...used,archive])));
+  used.push({kind:'reserve',sku,bin:0,qty:1,customer:'Demo'},{kind:'ship',index:1},archive);
+  assert.throws(()=>purge(used,sku,sku,'admin'),/history/);
+});
 
 test('preview receipts, transfers and shipments replay in a separate workspace',()=>{
   const actions=[

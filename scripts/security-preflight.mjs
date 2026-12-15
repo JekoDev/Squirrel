@@ -3,7 +3,8 @@
  * Local release preflight for obvious secrets and sensitive working-tree artifacts.
  * This deliberately uses only Node's standard library and never prints matched values.
  */
-import { readdir, readFile, stat } from 'node:fs/promises';
+import { readdir, stat } from 'node:fs/promises';
+import {readProjectFile} from './read-private-file.mjs';
 import path from 'node:path';
 import process from 'node:process';
 import { pathToFileURL } from 'node:url';
@@ -97,8 +98,9 @@ async function walk(root, current, results) {
     }
     if (entry.isSymbolicLink()) continue;
     if (!entry.isFile()) throw new Error('Unsupported working-tree entry');
-    if ((await stat(fullPath)).size > 2_000_000) continue;
-    const text = decodeText(await readFile(fullPath));
+    const bytes = readProjectFile(fullPath,2_000_000,'Working-tree file changed during scan');
+    if (!bytes) continue;
+    const text = decodeText(bytes);
     if (text===null) continue;
     results.push(...scanText(text, relative));
   }

@@ -631,6 +631,11 @@ tbody tr:hover { background: #fafcf9; }
 .catalog-list { display: grid; gap: 8px; padding: 12px 15px 0; }
 .catalog-item { min-width: 0; padding: 11px; border: 1px solid #e8ede7; border-radius: 8px; background: #fbfcfa; }
 .catalog-item-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.catalog-archive { margin: 0 0 12px; }
+.catalog-purge { margin: 12px 0; padding: 12px; border: 1px solid #b6424260; border-radius: 10px; }
+.catalog-purge summary { cursor: pointer; color: #b13232; font-weight: 650; }
+.catalog-purge form, .catalog-purge label { display: grid; gap: 10px; margin-top: 8px; }
+.catalog-purge .button { background: #a62832; color: white; }
 .catalog-item-heading > div { display: grid; gap: 4px; min-width: 0; }
 .catalog-item-heading strong { color: #46564b; font-size: 9px; }
 .catalog-item-heading small { color: #89968e; font-size: 8px; }

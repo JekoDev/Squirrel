@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
+import {readProjectFile} from './read-private-file.mjs';
 import {cp, lstat, mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join, resolve} from 'node:path';
@@ -22,9 +23,9 @@ try {
   }
   for (const path of ['manifest.json','schemas/config.schema.json','schemas/data.schema.json','tests/card.json']) {
     const input=join(source,path);
-    const stat=await lstat(input);
-    if (!stat.isFile() || stat.isSymbolicLink() || stat.size>65536) throw Error('Invalid starter file: '+path);
-    await writeFile(join(target,path),await readFile(input),{flag:'wx'});
+    const data=readProjectFile(input,65536,'Invalid starter file: '+path);
+    if (!data) throw Error('Invalid starter file: '+path);
+    await writeFile(join(target,path),data,{flag:'wx'});
   }
   const dependency='leafypaw.inventory.stock-data';
   await cp(fileURLToPath(new URL('../modules/'+dependency,import.meta.url)),join(root,dependency),{recursive:true});

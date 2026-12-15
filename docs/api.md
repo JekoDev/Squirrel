@@ -1,5 +1,9 @@
 # Squirrel HTTP API
 
+## Archived products
+
+Deactivate a zero-stock product with the existing product PATCH operation. An administrator with edit access across all warehouses can call `POST /api/v1/products/{productId}/purge` with the current integer `version` and exact `confirmSku`. The session and CSRF token are required. The server returns 409 for an active, changed or referenced product and 404 for an unknown product in the current tenant. Successful removal frees the SKU and appends an audit event atomically. Historical audit data and backups remain. PostgreSQL installations must apply migration 0046 and reapply the runtime grants.
+
 ## Product and lot handling markers
 
 Read `markers` and `markerVersion` on each inventory row and each item in its `lots` array. Use `PUT /api/v1/products/{productId}/handling` with a signed-in session and CSRF token. The actor needs `catalog.manage` and edit access at every warehouse because a lot can span locations. To mark only a lot, include its inventory ID.

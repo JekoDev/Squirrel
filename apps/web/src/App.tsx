@@ -1662,11 +1662,12 @@ export function App() {
           setOfflineMode(true);
           setPage('inventory');
         }
-        setError(issue instanceof Error ? issue.message : 'The request could not be completed.');
+        setError(issue instanceof ApiError && issue.code==='PRODUCT_IN_USE' ? t('linkedProduct') :
+          issue instanceof Error ? issue.message : 'The request could not be completed.');
       }
       return false;
     }
-  }, [refresh]);
+  }, [refresh,locale]);
 
   const activeLocationCount = snapshot?.locations.length ?? 0;
   const body = useMemo(() => {
@@ -1677,7 +1678,7 @@ export function App() {
       case 'inventory': return <InventoryPage snapshot={snapshot} t={t} onAction={runAction} onSubmitCount={submitCycleCount} onSyncOfflineQueue={() => syncOfflineQueue()} onRemoveOfflineCount={removeOfflineCount} offlineCounts={offlineCounts} syncingOfflineQueue={syncingOfflineQueue} offlineMode={offlineMode} query={globalSearch} onQueryChange={setGlobalSearch} locale={locale} canApproveCounts={!offlineMode && (currentUser?.role === 'admin' || currentUser?.role === 'warehouse_manager')} />;
       case 'replenishment': return <ReplenishmentPage suggestions={snapshot.dashboard.replenishmentSuggestions} count={snapshot.dashboard.replenishmentSuggestionCount} warehouses={snapshot.warehouses} canManageProcurement={currentUser?.role === 'admin' || currentUser?.role === 'warehouse_manager'} t={t} locale={locale} onOpenReceiving={() => setPage('receiving')} onAction={runAction} />;
       case 'catalog': return currentUser && ['admin', 'warehouse_manager'].includes(currentUser.role) && snapshot.catalog
-        ? <CatalogPage catalog={snapshot.catalog} suppliers={snapshot.suppliers} canCreateWarehouse={currentUser.role === 'admin'} canManageSharedData={snapshot.catalog.canManageSharedCatalog ?? false} t={t} onAction={runAction} />
+        ? <CatalogPage catalog={snapshot.catalog} suppliers={snapshot.suppliers} isCatalogAdmin={currentUser.role === 'admin'} canManageSharedData={snapshot.catalog.canManageSharedCatalog ?? false} t={t} onAction={runAction} />
         : <Overview role={currentUser?.role} snapshot={snapshot} t={t} locale={locale} onPage={setPage} />;
       case 'customers': return <CustomerPage customers={snapshot.customers} canManage={currentUser?.role === 'admin' || snapshot.catalog?.canManageSharedCatalog === true} t={t} onAction={runAction} />;
       case 'receiving': return offlineMode
@@ -2552,13 +2553,15 @@ function TaxProfileFields({ value, onChange, t }: {
   </details>;
 }
 
-function CatalogPage({ catalog, suppliers, canCreateWarehouse, canManageSharedData, t, onAction }: {
+function CatalogPage({ catalog, suppliers, isCatalogAdmin, canManageSharedData, t, onAction }: {
   catalog: Catalog; t: (key: MessageKey) => string;
   suppliers: Supplier[];
-  canCreateWarehouse: boolean;
+  isCatalogAdmin: boolean;
   canManageSharedData: boolean;
   onAction: (action: () => Promise<unknown>, success: string) => Promise<boolean>;
 }) {
+  const [showArchived,setShowArchived]=useState(false);
+  const [purging,setPurging]=useState(false);
   const [sku, setSku] = useState('');
   const [productName, setProductName] = useState('');
   const [category, setCategory] = useState('');
@@ -2721,8 +2724,13 @@ function CatalogPage({ catalog, suppliers, canCreateWarehouse, canManageSharedDa
     <div className="catalog-grid">
       <section className="panel catalog-panel">
         <PanelHeader title={t('products')} subtitle={t('productsSubtitle')} />
+        <button type="button" className="button button-secondary catalog-archive" aria-pressed={showArchived}
+          onClick={()=>setShowArchived(!showArchived)}>
+          {showArchived?t('products'):t('archivedProducts')} · {catalog.products.filter(p=>p.active===showArchived).length}
+        </button>
+        {showArchived && <h3>{t('archivedProducts')}</h3>}
         <div className="catalog-list">
-          {catalog.products.map((item) => {
+          {catalog.products.filter(item=>item.active!==showArchived).map((item) => {
             const draft = productEdits[item.id] ?? { version: item.version, name: item.name, category: item.category, tags: item.tags.join(', '), reorderPoint: item.reorderPoint, safetyStock: item.safetyStock, maxStock: item.maxStock ?? '', rotationPolicy: item.rotationPolicy,
               barcode: item.barcode ?? '', internalBarcode: item.internalBarcode ?? '', unitVolumeCm3: item.unitVolumeCm3?.toString() ?? '',
               salePrice: item.salePriceMinor === null ? '' : (item.salePriceMinor / 100).toFixed(2),
@@ -2744,6 +2752,23 @@ function CatalogPage({ catalog, suppliers, canCreateWarehouse, canManageSharedDa
                   {t(item.active ? 'deactivateProduct' : 'activateProduct')}
                 </button>}
               </div>
+              {!item.active && isCatalogAdmin && canManageSharedData && <details className="catalog-purge" key={item.id+':'+item.version}>
+                <summary>{t('purgeProduct')}</summary>
+                <form onSubmit={async event=>{
+                  event.preventDefault();
+                  const confirmSku=new FormData(event.currentTarget).get('confirmSku');
+                  if(purging || confirmSku!==item.sku) return;
+                  setPurging(true);
+                  try {
+                    await onAction(()=>post('/products/'+encodeURIComponent(item.id)+'/purge',{version:item.version,confirmSku}),t('productPurged'));
+                  } finally {setPurging(false);}
+                }}>
+                  <label>{t('confirmPurge')} <strong>{item.sku}</strong>
+                    <input name="confirmSku" required autoComplete="off" onInput={e=>e.currentTarget.setCustomValidity(e.currentTarget.value===item.sku?'':t('confirmPurge'))}/>
+                  </label>
+                  <button disabled={purging} className="button" type="submit">{t('purgeProduct')}</button>
+                </form>
+              </details>}
               {item.tags.length > 0 && <div className="catalog-tags" aria-label={t('productTags')}>{item.tags.map((tag) => <span key={tag}>{tag}</span>)}</div>}
               {canManageSharedData && <form className="catalog-edit-form" onSubmit={(event) => {
                 event.preventDefault();
@@ -2929,7 +2954,7 @@ function CatalogPage({ catalog, suppliers, canCreateWarehouse, canManageSharedDa
               <div className="catalog-item-heading"><div><strong>{item.code}</strong><small>{item.name} · {item.timezone}</small></div></div>
             </article>)}
           </div>
-          {canCreateWarehouse && <form className="catalog-create-form" onSubmit={submitWarehouse}>
+          {isCatalogAdmin && <form className="catalog-create-form" onSubmit={submitWarehouse}>
             <label>{t('warehouseCode')}<input value={warehouseCode} onChange={(event) => setWarehouseCode(event.target.value)} maxLength={32} pattern="[A-Za-z0-9][A-Za-z0-9._\/\-]{0,31}" required /></label>
             <label>{t('warehouseName')}<input value={warehouseName} onChange={(event) => setWarehouseName(event.target.value)} maxLength={120} required /></label>
             <label>{t('timezone')}<input value={warehouseTimezone} onChange={(event) => setWarehouseTimezone(event.target.value)} maxLength={64} required /></label>

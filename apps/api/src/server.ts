@@ -184,10 +184,12 @@ type ConnectorProductMapping = Record<typeof connectorProductRequiredFields[numb
 function normalizeConnectorProductMapping(input: Record<string, string>): ConnectorProductMapping {
   const allowedFields = new Set<ConnectorProductField>([...connectorProductRequiredFields, ...connectorProductOptionalFields]);
   const mapping: Partial<Record<ConnectorProductField, string>> = Object.create(null);
-  for (const [field, rawPath] of Object.entries(input)) {
-    if (!allowedFields.has(field as ConnectorProductField)) {
-      throw new DomainError('CONNECTOR_STAGING_MAPPING_INVALID', 'The mapping contains an unsupported product field.', 400);
-    }
+  if (Object.keys(input).some(field=>!allowedFields.has(field as ConnectorProductField))) {
+    throw new DomainError('CONNECTOR_STAGING_MAPPING_INVALID', 'The mapping contains an unsupported product field.', 400);
+  }
+  for (const field of allowedFields) {
+    if (!Object.hasOwn(input,field)) continue;
+    const rawPath = input[field]!;
     const path = rawPath.trim();
     if (!path && connectorProductOptionalFields.includes(field as typeof connectorProductOptionalFields[number])) continue;
     const segments = path.split('.');
@@ -195,7 +197,7 @@ function normalizeConnectorProductMapping(input: Record<string, string>): Connec
       || segments.some((segment) => ['__proto__', 'prototype', 'constructor'].includes(segment))) {
       throw new DomainError('CONNECTOR_STAGING_MAPPING_INVALID', `The source path for ${field} is invalid.`, 400);
     }
-    mapping[field as ConnectorProductField] = path;
+    mapping[field] = path;
   }
   for (const field of connectorProductRequiredFields) {
     if (!mapping[field]) throw new DomainError('CONNECTOR_STAGING_MAPPING_INVALID', `Map ${field} to a source field before previewing.`, 400);
@@ -4299,6 +4301,20 @@ function assembleServer(options: ServerOptions, tenantId: string, moduleRegistry
     const actor = principalFor(request);
     await warehouseAccess.requireAllWarehouseAccess(actor, 'edit');
     return catalogRepository.updateProduct({ tenantId: actor.tenantId, actorId: actor.id }, request.params.productId, request.body);
+  });
+
+  app.post<{Params:{productId:string};Body:{version:number;confirmSku:string}}>('/api/v1/products/:productId/purge',{
+    schema:{body:{type:'object',additionalProperties:false,required:['version','confirmSku'],properties:{
+      version:{type:'integer',minimum:1,maximum:Number.MAX_SAFE_INTEGER},
+      confirmSku:{type:'string',minLength:1,maxLength:80},
+    }}},
+  },async request=>{
+    const actor=principalFor(request);
+    if(actor.role!=='admin') throw new DomainError('FORBIDDEN','Administrator access required.',403);
+    await warehouseAccess.requireAllWarehouseAccess(actor,'edit');
+    await catalogRepository.purgeProduct({tenantId:actor.tenantId,actorId:actor.id},
+      request.params.productId,request.body.version,request.body.confirmSku);
+    return {deleted:true};
   });
 
   registerHandlingRoute(app,catalogRepository,warehouseAccess);

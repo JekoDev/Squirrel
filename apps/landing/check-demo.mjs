@@ -93,6 +93,30 @@ try {
   assert.deepEqual(await a.evaluate(xml=>[...new DOMParser().parseFromString(xml,'application/xml').querySelectorAll('loc')]
     .map(el=>el.textContent),await map.text()),['https://leafy-paw.com/squirrel/','https://leafy-paw.com/squirrel/de.html']);
   const count=async page=>page.locator('.metric-value').first().innerText();
+  for(const page of [a,b]){
+    const nav=page.locator('nav button');
+    await nav.nth(1).click();
+    await page.fill('[name=sku]','REMOVE-01');
+    await page.fill('[name=name]','Temporary');
+    await page.click('form button');
+    await nav.nth(2).click();
+    const row=page.locator('.demo-order').filter({hasText:'REMOVE-01'});
+    await row.locator('button').last().click();
+    await page.locator('.demo-strip select').selectOption('operator');
+    await nav.filter({hasText:/Archiv/}).click();
+    assert.equal(await row.locator('button').count(),0);
+    await page.locator('.demo-strip select').selectOption('admin');
+    await nav.nth(3).click();
+    await row.locator('button').first().click();
+    await row.locator('button').last().click();
+    page.once('dialog',d=>d.accept('wrong'));
+    await row.locator('.demo-delete').click();
+    page.once('dialog',d=>d.accept('REMOVE-01'));
+    await row.locator('.demo-delete').click();
+    await page.reload();
+    assert.equal(await count(page),'4');
+    assert.ok(!await page.evaluate(()=>JSON.stringify(sessionStorage).includes('REMOVE-01')));
+  }
   async function create(page,sku){
     await page.locator('nav button').nth(1).click();
     await page.fill('[name=sku]',sku);

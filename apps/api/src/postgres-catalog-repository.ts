@@ -455,6 +455,24 @@ export class PostgresCatalogRepository implements CatalogRepository {
     });
   }
 
+  async purgeProduct(context:CatalogContext, productId:string, version:number, confirmSku:string) {
+    await this.tx(context, async client=>{
+      const row=rowsFromResult(await client.query('SELECT id FROM public.products WHERE tenant_id=$1 AND id=$2 FOR UPDATE',
+        [context.tenantId,productId]))[0];
+      if(!row) throw new DomainError('PRODUCT_NOT_FOUND','Product was not found.',404);
+      try {
+        const result=rowsFromResult(await client.query('SELECT public.purge_archived_product($1,$2,$3,$4) AS deleted',
+          [context.actorId,productId,version,confirmSku]))[0];
+        if(!result || !pgBool(result.deleted)) throw new DomainError('PRODUCT_PURGE_CONFLICT','Verify the archived SKU and current version.',409);
+      } catch(error) {
+        if(postgresError(error).code==='23503')
+          throw new DomainError('PRODUCT_IN_USE','Linked records must be retained. Keep this product archived.',409);
+        throw error;
+      }
+      await this.audit(client,context,'catalog.product.purge','product',productId,{sku:confirmSku,version});
+    });
+  }
+
   async updateProduct(context: CatalogContext, productId: string, input: UpdateProductInput): Promise<CatalogProduct> {
     try {
       return await this.tx(context, async (client) => {
