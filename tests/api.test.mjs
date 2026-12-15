@@ -769,6 +769,8 @@ test('scheduled reorders guard limits, stale terms, decisions and duplicate purc
         minimumOrderQuantity:'2',leadTimeDays:4,preferred:true}]
     }});
     assert.equal(link.statusCode,200,link.body);
+    assert.match(link.headers['content-type'],/^application\/json\b/);
+    assert.equal(link.headers['x-content-type-options'],'nosniff');
     const save=(revision,limit,intervalMinutes=10)=>app.inject({method:'PUT',url,payload:{revision,intervalMinutes,limit}});
     const first=await save('','19');
     assert.equal(first.statusCode,200,first.body);

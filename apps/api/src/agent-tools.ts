@@ -129,7 +129,8 @@ export function registerAgentTools(app:FastifyInstance,deps:Dependencies){
     }
     return {version:1,tools:[...registry.values()].filter(t=>hasPermission(actor.role,t.info.permission)&&(!t.build||writes)).map(t=>t.info)};
   });
-  app.post<{Body:Invoke}>('/api/v1/agent/invoke',{schema:{body:input},validatorCompiler,bodyLimit:8192},async request=>{
+  app.post<{Body:Invoke}>('/api/v1/agent/invoke',{schema:{body:input},validatorCompiler,bodyLimit:8192},async (request,reply)=>{
+    reply.type('application/json; charset=utf-8');
     const actor=principalFor(request);
     limit(actor);
     const {tool,arguments:args,locale='en'}=request.body;

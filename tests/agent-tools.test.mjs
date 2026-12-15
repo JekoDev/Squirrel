@@ -48,7 +48,10 @@ test('agent approval is recorded on the product event and an audit failure rolls
   const {invoke,decide,get}=await fixture(t,dir);
   const db=new DatabaseSync(join(dir,'agent.sqlite'));
   try{
-    const draft=ok(await invoke('product.propose_create',create));
+    const response=await invoke('product.propose_create',create);
+    assert.match(response.headers['content-type'],/^application\/json\b/);
+    assert.equal(response.headers['x-content-type-options'],'nosniff');
+    const draft=ok(response);
     assert.equal(ok(await decide(draft)).status,'completed');
     const events=db.prepare("SELECT details_json FROM audit_log WHERE action='catalog.product.create'").all()
       .map(row=>JSON.parse(row.details_json)).filter(row=>row.sku===draft.draft.sku);

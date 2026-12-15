@@ -2638,12 +2638,13 @@ export function registerProductSupplierRoutes(app: FastifyInstance,
             } } },
         } },
       },
-    }, async (request) => {
+    }, async (request,reply) => {
       const actor = principalFor(request);
       if (!hasPermission(actor.role, 'catalog.manage')) {
         throw new DomainError('CATALOG_PERMISSION_REQUIRED', 'Catalog-management permission is required to update product supplier offers.', 403);
       }
       await warehouseAccess.requireAllWarehouseAccess(actor, 'edit');
+      reply.type('application/json; charset=utf-8');
       return productSupplierRepository.replace(
         { tenantId: actor.tenantId, actorId: actor.id }, request.params.productId,
         request.body.expectedVersion, request.body.suppliers,

@@ -101,6 +101,16 @@ jobs:
           docker compose logs api worker
           exit 1
 
+      - name: Verify first admin and setup code removal with the server wizard
+        env:
+          SQUIRREL_TEST_COMPOSE_DISPOSABLE: "true"
+          SQUIRREL_TEST_RUNNER: ${{ runner.environment }}
+        run: |
+          set -eu
+          test ! -e .env.squirrel-wizard
+          node scripts/test-server-wizard-compose.mjs
+          docker compose -p squirrel-wizard --env-file .env.squirrel-wizard -f compose.postgres.yaml down --volumes
+
       - name: Verify PostgreSQL Compose startup, restart and restore
         env:
           SQUIRREL_TENANT_ID: compose-test
