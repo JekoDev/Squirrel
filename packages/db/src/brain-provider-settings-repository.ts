@@ -20,6 +20,53 @@ export type BrainProviderSettingsContext = {
 
 type Selection={local:BrainProviderLocalSettings|null;destination:string|null};
 type RemoteSelection={destination:string;profile:string;model:string};
+type QuotaRequest={tenantId:string;destination:string} & (
+  | {kind:'list';userId?:string}
+  | {kind:'limit';actorId:string;userId:string;dailyLimit:number}
+  | {kind:'charge';userId:string;tokens:number}
+);
+type Quota={userId:string;username:string;role:string;dailyLimit:number|null;used:number;remaining:number|null;day:string};
+type Query=(sql:string,args:(string|number)[])=>Promise<Record<string,unknown>[]>;
+
+async function quotas(input:QuotaRequest,query:Query,pg:boolean){
+  const {tenantId,destination,userId}=input;
+  const day=new Date().toISOString().slice(0,10);
+  if(!/^[a-f0-9]{64}$/.test(destination) || userId==='') throw new TypeError('Invalid quota scope.');
+  const keys=[tenantId,destination];
+  if(input.kind!=='list'){
+    const user=await query('SELECT role FROM user_accounts WHERE tenant_id=? AND id=? AND active'+(pg?' FOR UPDATE':''),[tenantId,input.userId]);
+    if(!user.length) return [];
+    if(input.kind==='limit'){
+      await query(`INSERT INTO brain_remote_quotas(tenant_id,destination,user_id,daily_limit,usage_day,used)
+        VALUES(?,?,?,?,?,0) ON CONFLICT(tenant_id,user_id,destination) DO UPDATE SET daily_limit=excluded.daily_limit`,
+        [...keys,input.userId,input.dailyLimit,day]);
+    }else{
+      if(!Number.isSafeInteger(input.tokens)||input.tokens<1) throw new TypeError('Invalid token count.');
+      // The user lock serializes grants and debits, including the first request of the day.
+      const [row]=await query('SELECT daily_limit,usage_day,used FROM brain_remote_quotas WHERE tenant_id=? AND destination=? AND user_id=?',
+        [...keys,input.userId]);
+      const limit=row?.daily_limit??(user[0]!.role==='admin'?Infinity:0);
+      const used=row?.usage_day===day?Number(row.used):0;
+      if(used+input.tokens>Number(limit)) return [];
+      await query(`INSERT INTO brain_remote_quotas(tenant_id,destination,user_id,usage_day,used)
+        VALUES(?,?,?,?,?) ON CONFLICT(tenant_id,user_id,destination) DO UPDATE SET usage_day=excluded.usage_day,used=excluded.used`,
+        [...keys,input.userId,day,used+input.tokens]);
+    }
+  }
+  const rows=await query(`SELECT u.id,u.username,u.role,q.daily_limit,q.usage_day,q.used FROM user_accounts u
+    LEFT JOIN brain_remote_quotas q ON q.tenant_id=u.tenant_id AND q.user_id=u.id AND q.destination=?
+    WHERE u.tenant_id=? AND u.active${userId?' AND u.id=?':''} ORDER BY u.username_key`,[destination,tenantId,...(userId?[userId]:[])]);
+  return rows.map((row):Quota=>{
+    const used=row.usage_day===day?Number(row.used):0;
+    const dailyLimit=row.daily_limit==null?(row.role==='admin'?null:0):Number(row.daily_limit);
+    return {userId:String(row.id),username:String(row.username),role:String(row.role),dailyLimit,used,day,
+      remaining:dailyLimit===null?null:Math.max(0,dailyLimit-used)};
+  });
+}
+function quotaEvent(input:Extract<QuotaRequest,{kind:'limit'}>){
+  return {actorId:input.actorId,action:'brain.remote_quota.update',resourceType:'user_account',resourceId:input.userId,
+    details:{destination:input.destination,dailyLimit:input.dailyLimit},occurredAt:new Date().toISOString()};
+}
 function readSelection(row:Record<string,unknown>|undefined):Selection{
   const local=row?.provider_kind==null?null:{providerKind:String(row.provider_kind) as BrainProviderKind,baseUrl:String(row.base_url),model:String(row.model)};
   if(local)validateSettings(local);
@@ -32,6 +79,7 @@ function remoteEvent(context:BrainProviderSettingsContext,settings:RemoteSelecti
     resourceId:context.tenantId,details:{profile:settings.profile,model:settings.model,destination:settings.destination},occurredAt};
 }
 export type BrainProviderSettingsRepository = {
+  quotas(input:QuotaRequest):Promise<Quota[]>;
   selection(tenantId:string):Promise<Selection>;
   saveRemote(context:BrainProviderSettingsContext,settings:RemoteSelection,updatedAt:string):Promise<void>;
   get(tenantId: string): Promise<BrainProviderLocalSettings | undefined>;
@@ -63,6 +111,14 @@ function validateContext(context: BrainProviderSettingsContext): void {
 /** Local SQLite profile. Mutations and audit/outbox records share one transaction. */
 export class SqliteBrainProviderSettingsRepository implements BrainProviderSettingsRepository {
   constructor(private readonly db: DatabaseSync, private readonly auditEvents: AuditEventRepository) {}
+
+  async quotas(input:QuotaRequest){
+    return sqliteTransaction(this.db,async()=>{
+      const rows=await quotas(input,async(sql,args)=>this.db.prepare(sql).all(...args),false);
+      if(rows.length && input.kind==='limit') await this.auditEvents.append({...quotaEvent(input),tenantId:input.tenantId});
+      return rows;
+    },input.kind==='list'?'read-snapshot':undefined);
+  }
 
   async selection(tenantId:string){
     validateTenantId(tenantId);
@@ -144,6 +200,18 @@ function rowsFromResult<Row extends Record<string, unknown>>(result: unknown): R
 /** PostgreSQL adapter. Every query uses tenant context on one checked-out transaction client. */
 export class PostgresBrainProviderSettingsRepository implements BrainProviderSettingsRepository {
   constructor(private readonly pool: PostgresConnectionPool) {}
+
+  async quotas(input:QuotaRequest){
+    return withPostgresTenantTransaction(this.pool,input.tenantId,async client=>{
+      const rows=await quotas(input,async(sql,args)=>{
+        let n=0;
+        const paramSql=sql.replaceAll('?',()=>'$'+(++n)).replace(/\b(user_accounts|brain_remote_quotas)\b/g,'public.$1');
+        return rowsFromResult(await client.query(paramSql,args));
+      },true);
+      if(rows.length && input.kind==='limit') await new PostgresAuditEventWriter(client,input.tenantId).append(quotaEvent(input));
+      return rows;
+    });
+  }
 
   async selection(tenantId:string){
     validateTenantId(tenantId);

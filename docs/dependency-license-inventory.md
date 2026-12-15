@@ -143,6 +143,7 @@ Regenerate with python scripts/dependency-license-inventory.py --registry. This 
 | `fsevents@2.3.3` | `fsevents` | `2.3.3` | "MIT" | `https://registry.npmjs.org/fsevents/2.3.3` |
 | `gensync@1.0.0-beta.2` | `gensync` | `1.0.0-beta.2` | "MIT" | `https://registry.npmjs.org/gensync/1.0.0-beta.2` |
 | `glob@14.0.9` | `glob` | `14.0.9` | "BlueOak-1.0.0" | `https://registry.npmjs.org/glob/14.0.9` |
+| `gpt-tokenizer@4.1.2` | `gpt-tokenizer` | `4.1.2` | "MIT" | `https://registry.npmjs.org/gpt-tokenizer/4.1.2` |
 | `http-errors@2.0.1` | `http-errors` | `2.0.1` | "MIT" | `https://registry.npmjs.org/http-errors/2.0.1` |
 | `inherits@2.0.4` | `inherits` | `2.0.4` | "ISC" | `https://registry.npmjs.org/inherits/2.0.4` |
 | `ipaddr.js@2.5.0` | `ipaddr.js` | `2.5.0` | "MIT" | `https://registry.npmjs.org/ipaddr.js/2.5.0` |
@@ -217,4 +218,4 @@ Regenerate with python scripts/dependency-license-inventory.py --registry. This 
 | `xtend@4.0.2` | `xtend` | `4.0.2` | "MIT" | `https://registry.npmjs.org/xtend/4.0.2` |
 | `yallist@3.1.1` | `yallist` | `3.1.1` | "ISC" | `https://registry.npmjs.org/yallist/3.1.1` |
 
-Declared license fields found for 210 of 210 locked package versions.
+Declared license fields found for 211 of 211 locked package versions.

@@ -36,6 +36,10 @@ Jede Zeile bleibt bis zur belegten Abnahme offen. Verlinke bei Abschluss Impleme
 
 Die Auswahl erweitert den bisherigen Umfang. Sie zieht beispielsweise keine vollständige SAP-Synchronisation aus der CSV-Funktion und keine komplette Rechnungsstellung aus der Auftragsbestätigung nach sich. Bestehende Vorgaben zu Finanzfunktionen, KI-Abdeckung, Betrieb und Tests gelten unabhängig davon.
 
+### Freigabe externer KI-Anbieter (R11)
+
+Zur 1.0 gehören [Kontingente pro Nutzer und Modell](brain.md#external-model-access-and-daily-input-limits). Nur Admins vergeben und entziehen Rechte. Die API prüft die verbleibenden Eingabetokens vor einer externen Chat-Anfrage. [SQLite-Tests](../tests/brain-history.test.mjs), [PostgreSQL-Tests](../tests/postgres-auth.integration.test.mjs) und [Browsertests](../scripts/check-profiles.mjs) prüfen Zugriffe, parallele Anfragen und die Anzeige des Restkontingents.
+
 ### Bestellereignisse im Editor (R23)
 
 - [x] [Browsertest](../scripts/check-order-workflows.mjs) für Kundenauftrag und Lieferantenbestellung mit Vorschau, Speichern, Neuladen, Lagerfilter und Archivierung. Die [SQLite-](../tests/api.test.mjs) und [PostgreSQL-Tests](../tests/postgres-auth.integration.test.mjs) prüfen die über die API erstellten Bestellungen und die wartenden Entwürfe nach zwei Worker-Durchläufen.

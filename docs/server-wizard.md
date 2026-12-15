@@ -51,6 +51,23 @@ docker compose -p squirrel-wizard --env-file .env.squirrel-wizard --env-file .en
 
 Falls die Prüfung fehlschlägt, ersetze `ps -a` durch `stop edge`, um den öffentlichen Zugang zu stoppen. Behalte alle Volumes und die beiden Konfigurationsdateien. Prüfe DNS, Portbelegung, Zertifikatsausstellung und den Zustand der Dienste, bevor du den Online-Befehl wiederholst. Bei einem bestehenden Online-Projekt müssen auch bei Updates beide Compose-Dateien geladen werden.
 
+## KI auf dem Server auswählen
+
+Squirrel läuft ohne KI. Wenn die Person ausdrücklich Gemma möchte, prüfe Speicherplatz, RAM und die [Modellinformationen](brain.md) vor dem Download. Das optionale Compose-Profil `gemma` startet Ollama im Netzwerkbereich der API, gebunden an deren Loopback-Adresse. Es veröffentlicht keinen eigenen Port. Die folgenden Beispiele sind für den Online-Modus. Bei privater Installation entfallen `--env-file .env.squirrel-online` und `-f compose.online.yaml`.
+
+```sh
+stack() {
+  docker compose -p squirrel-wizard --env-file .env.squirrel-wizard --env-file .env.squirrel-online -f compose.postgres.yaml -f compose.online.yaml --profile gemma "$@"
+}
+stack up -d --no-deps ollama
+stack exec ollama ollama pull gemma4:e2b
+stack exec ollama ollama list
+```
+
+Wähle anschließend im Arbeitsbereich [Ollama als lokalen Anbieter](agent-setup.md#gemma-auf-wunsch) und prüfe einen Entwurf. Nach einer Neuerstellung des API-Containers führe `stack up -d --no-deps --force-recreate ollama` aus, damit der Modelldienst den aktuellen Netzwerkbereich verwendet.
+
+Für einen externen Anbieter kann die Administration stattdessen das [Profil TEAM](brain.md#offer-multiple-external-models-to-a-workspace) in der privaten Datei `.env.squirrel-wizard` hinterlegen. Verwende beim Assistenten `tenantId` mit dem Wert `main`. Nur die API erhält `SQUIRREL_AI_REMOTE_ENABLED`, `SQUIRREL_AI_REMOTE_PROFILES` und `SQUIRREL_AI_PROFILE_TEAM_KEY`. Gib die Datei und die Ausgabe von `docker compose config` niemals im Chat aus. Starte den Assistenten erneut im gewählten Modus, aktiviere das Profil als Admin und vergib die [persönlichen Tageslimits](brain.md#external-model-access-and-daily-input-limits).
+
 ## Was bleibt zu entscheiden?
 
 Lege Benutzer, Rollen und Lagerrechte passend zum Betrieb fest. Prüfe benötigte Module und entscheide, ob ein KI-Anbieter verwendet werden soll. Plane Mehrfaktor-Richtlinien und eine getestete Wiederherstellung. Der Online-Befehl startet den Webzugang. DNS und Firewall werden beim Hoster und auf dem Server separat eingerichtet. Für bestehende Datenbanken und eigene Konfigurationen gilt die [Betriebsanleitung](postgres-migrations.md).

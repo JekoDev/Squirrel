@@ -429,6 +429,16 @@ export function createDatabase(path: string, initialData: 'demo' | 'wizard' = 'd
     CREATE INDEX IF NOT EXISTS message_sent_idx ON user_messages(tenant_id,sender_id,sent_at,id);
   `);
   db.exec(`
+    CREATE TABLE IF NOT EXISTS brain_remote_quotas (
+      tenant_id text NOT NULL,
+      user_id text NOT NULL,
+      destination text NOT NULL CHECK(length(destination)=64),
+      daily_limit integer CHECK(daily_limit BETWEEN 0 AND 10000000),
+      usage_day text NOT NULL,
+      used integer NOT NULL CHECK(used>=0),
+      PRIMARY KEY (tenant_id,user_id,destination),
+      FOREIGN KEY (tenant_id,user_id) REFERENCES user_accounts(tenant_id,id)
+    ) STRICT;
     CREATE TABLE IF NOT EXISTS tenant_brain_remote_selection (
       tenant_id text PRIMARY KEY REFERENCES tenants(id),
       destination text NOT NULL CHECK(length(destination)=64),

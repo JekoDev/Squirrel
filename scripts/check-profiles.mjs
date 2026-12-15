@@ -50,7 +50,7 @@ async function check(mobile){
       await page.goto(origin);
       if(mobile)await page.locator('.menu-open').tap();
       await activate(page.locator('.nav-item').filter({hasText:'Squirrel Brain'}));
-      await activate(page.locator('.assistant-provider-options summary'));
+      await activate(page.locator('.assistant-provider-options:has(.brain-remote-options) summary').first());
       await page.locator('.brain-remote-options').waitFor();
     };
     await visit();
@@ -81,6 +81,11 @@ async function check(mobile){
     assert.equal(calls.length,0);
     await visit();
     assert.match(await select.locator('option:checked').innerText(),/cloud-b/);
+    const quotas=page.locator('.brain-quota');
+    await activate(quotas.locator('summary'));
+    await quotas.locator('select').selectOption({index:1});
+    assert.equal(await quotas.locator('input').inputValue(),'2000');
+    assert.equal((await activateAndRead(quotas.locator('button[type=submit]'),'brain/quotas')).dailyLimit,2000);
     const probe=page.locator('.assistant-provider-check');
     assert.ok(await probe.locator('button').isDisabled());
     await probe.locator('input').check();
@@ -91,6 +96,7 @@ async function check(mobile){
     await page.locator('#assistant-message').fill('Hello forest');
     const reply=await activateAndRead(page.locator('.assistant-composer button'),'brain/assist');
     assert.equal(reply.answer,'Contact test@example.com');
+    await quotas.locator('strong').filter({hasText:'1998'}).waitFor();
     await activate(page.locator('.history-open'));
     const dialog=page.locator('.history-dialog');
     await dialog.locator('article').waitFor();
@@ -101,6 +107,15 @@ async function check(mobile){
     assert.deepEqual(await dialog.locator('dd').allTextContents(),['Hello forest','Contact [email]']);
     await activate(dialog.locator('header button'));
     await dialog.locator('dd').first().waitFor({state:'detached'});
+    const revoke=await activateAndRead(quotas.locator('button[type=button]'),'brain/quotas');
+    assert.equal(revoke.dailyLimit,0);
+    await page.locator('#assistant-message').fill('Review again');
+    const denied=page.waitForResponse(r=>r.url().endsWith('brain/assist'));
+    await activate(page.locator('.assistant-composer button'));
+    assert.equal((await denied).status(),403);
+    await page.locator('#assistant-message:enabled').waitFor();
+    assert.equal(await page.locator('#assistant-message').inputValue(),'Review again');
+    assert.equal(calls.length,2);
     assert.equal(await local.locator('input[type=text]').inputValue(),'local-demo');
     const restored=await activateAndRead(save,'configuration/local');
     assert.equal(restored.active.remote,false);

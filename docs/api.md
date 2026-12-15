@@ -528,6 +528,8 @@ Compact local stock, trace, sales and valuation commands work without a configur
 | Method | Path | Access | Purpose |
 | --- | --- | --- | --- |
 | GET | /api/v1/brain/status | Signed-in users with stock read access | Report `not_configured`, `misconfigured` or `ready` without exposing credentials. |
+| GET | /api/v1/brain/quotas | Stock read | Returns the current external destination, caller ID and daily usage. Admins see active accounts in their workspace. Other users see only themselves. Local models return an empty list. |
+| PUT | /api/v1/brain/quotas | Admin with CSRF | Send `userId`, current `destination` and integer `dailyLimit` from 0 to 10,000,000. Zero revokes access. Changes are audited. A changed destination returns 409. [Counting and defaults](brain.md#external-model-access-and-daily-input-limits). |
 | POST | /api/v1/brain/check | Admin | Accept `{ "confirmRemote": true }` only when needed and probe the configured provider with synthetic content. Returns connection and tool-calling capability only; even `not_configured` results include both flags as `false` and `durationMs: 0`. Limited to 3 checks per user per minute. A remote provider requires confirmation before any request is sent. The result and metadata are audited without response text or credentials. |
 | POST | /api/v1/brain/assist | Stock read access plus action-specific proposal permissions | Accept `{ "message": "...", "locale": "de" }` and return a short answer using at most two permission-checked read tools. An explicit admin request to create/change a dashboard layout may instead return `layoutProposal`; an explicit admin request to create a workflow may return `workflowProposal`. Requests are limited to 12 per user per minute. |
 

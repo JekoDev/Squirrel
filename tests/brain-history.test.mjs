@@ -52,7 +52,27 @@ test('external history is opt-in, encrypted, redacted, audited and inaccessible 
     assert.equal((await ask({})).statusCode,409);
     assert.equal((await ask({historyDays:1})).statusCode,409);
     assert.equal(calls,0);
-    const reply=await ask({historyDays});
+    const userId=created.json().id;
+    const grant=(dailyLimit,headers=admin,overrides={})=>app.inject({method:'PUT',url:'/api/v1/brain/quotas',
+      headers,payload:{userId,dailyLimit,destination,...overrides}});
+    assert.equal((await ask({historyDays})).statusCode,403);
+    assert.equal((await grant(2000,reader)).statusCode,403);
+    assert.equal((await grant(2000,admin,{destination:'f'.repeat(64)})).statusCode,409);
+    assert.equal((await grant(2000,admin,{userId:'missing'})).statusCode,404);
+    for(const bad of [false,null,'2000',-1,0.5,10000001]) assert.equal((await grant(bad)).statusCode,400);
+    assert.equal((await grant(2)).json().remaining,2);
+    assert.deepEqual((await get('quotas',reader)).json().accounts.map(a=>a.userId),[userId]);
+    assert.equal((await ask({historyDays,history:[{role:'user',content:'More'}]})).statusCode,429);
+    assert.equal(calls,0);
+    const results=await Promise.all([ask({historyDays}),ask({historyDays})]);
+    assert.deepEqual(results.map(r=>r.statusCode).sort(),[200,429]);
+    const reply=results.find(r=>r.statusCode===200);
+    assert.equal((await grant(0)).json().used,2);
+    assert.equal((await ask({historyDays})).statusCode,403);
+    assert.equal((await grant(2000)).json().remaining,1998);
+    db.prepare("UPDATE brain_remote_quotas SET usage_day='2001-01-01' WHERE user_id=?").run(userId);
+    assert.equal((await get('quotas',reader)).json().accounts[0].remaining,2000);
+    assert.equal((await grant(0)).json().dailyLimit,0);
     assert.equal(reply.statusCode,200,reply.body);
     assert.equal(calls,1);
     const local=await ask({message:'How do I add a user?',localOnly:true});

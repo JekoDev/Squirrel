@@ -74,7 +74,14 @@ test('remote selection binds consent to tenant, endpoint and model, preserves lo
   assert.equal(calls[0].url,profile.baseUrl+'/chat/completions');
   assert.equal(calls[0].body.model,'test-a');
   assert.equal(calls[0].auth,'Bearer '+key);
+  const userId=(await request('quotas')).json().currentUserId;
+  const limit=async()=>(await request('quotas')).json().accounts.find(row=>row.userId===userId).dailyLimit;
+  assert.equal((await request('quotas','PUT',{userId,destination:a,dailyLimit:2000})).statusCode,200);
+  await app.close();
+  app=create();
+  assert.equal(await limit(),2000);
   assert.equal((await select(b)).json().active.model,'test-b');
+  assert.equal(await limit(),null);
   assert.equal((await request('assist','POST',{message:'Hello model',destination:a})).statusCode,409);
   assert.equal(calls.length,1);
   await app.close();

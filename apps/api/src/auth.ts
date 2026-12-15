@@ -57,6 +57,8 @@ const routePermissions: Record<string, string> = {
   'GET /api/v1/brain/history': 'brain.history',
   'GET /api/v1/brain/history/:id': 'brain.history',
   'GET /api/v1/brain/status': 'dashboard.read',
+  'GET /api/v1/brain/quotas': 'stock.read',
+  'PUT /api/v1/brain/quotas': 'dashboard.manage',
   'GET /api/v1/agent/tools': 'dashboard.read',
   'POST /api/v1/agent/invoke': 'dashboard.read',
   'GET /api/v1/agent/reviews': 'catalog.manage',

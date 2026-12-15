@@ -57,6 +57,9 @@ services:
       SQUIRREL_ALLOWED_ORIGINS: ${SQUIRREL_ALLOWED_ORIGINS:-}
       SQUIRREL_TRUSTED_PROXY_IPS: ${SQUIRREL_TRUSTED_PROXY_IPS:-}
       SQUIRREL_BOOTSTRAP_TOKEN: ${SQUIRREL_BOOTSTRAP_TOKEN:-}
+      SQUIRREL_AI_REMOTE_ENABLED: ${SQUIRREL_AI_REMOTE_ENABLED:-false}
+      SQUIRREL_AI_REMOTE_PROFILES: ${SQUIRREL_AI_REMOTE_PROFILES:-}
+      SQUIRREL_AI_PROFILE_TEAM_KEY: ${SQUIRREL_AI_PROFILE_TEAM_KEY:-}
     ports:
       - "127.0.0.1:${SQUIRREL_HOST_PORT:-3001}:3001"
     healthcheck:
@@ -64,6 +67,17 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
+    restart: unless-stopped
+
+  ollama:
+    image: ollama/ollama:latest
+    profiles: [gemma]
+    network_mode: service:api
+    environment:
+      OLLAMA_HOST: "127.0.0.1:11434"
+      OLLAMA_NO_CLOUD: "1"
+    volumes:
+      - model-data:/root/.ollama
     restart: unless-stopped
 
   worker:
@@ -77,3 +91,4 @@ services:
 
 volumes:
   pg-data:
+  model-data:

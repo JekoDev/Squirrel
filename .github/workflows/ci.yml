@@ -114,7 +114,12 @@ jobs:
             docker compose -p squirrel-wizard --env-file .env.squirrel-wizard --env-file .env.squirrel-online -f compose.postgres.yaml -f compose.online.yaml "$@"
           }
           trap 'online down --volumes' EXIT
-          test -z "$(online port api 3001 2>/dev/null || true)"
+          echo 'Checking optional model service configuration and API isolation'
+          online --profile gemma config --quiet
+          api_id=$(online ps -q api)
+          bindings=$(docker inspect --format '{{len .HostConfig.PortBindings}}' "$api_id")
+          test "$bindings" = 0
+          echo 'Waiting for Caddy test CA'
           for attempt in $(seq 1 30); do
             online exec -T edge test -s /data/caddy/pki/authorities/local/root.crt && break
             sleep 1
@@ -123,9 +128,13 @@ jobs:
           web() {
             curl --resolve squirrel.localhost:443:127.0.0.1 --cacert "$RUNNER_TEMP/squirrel-ca.crt" --silent --show-error --retry 5 --retry-connrefused "$@"
           }
+          echo 'Checking HTTPS setup status'
           web --fail https://squirrel.localhost/api/v1/auth/status | grep -q '"bootstrapRequired":false'
+          echo 'Checking HTTPS web client'
           web --fail https://squirrel.localhost/ | grep -q 'id="root"'
-          test "$(web --output /dev/null --write-out '%{http_code}' https://squirrel.localhost/api/v1/inventory)" = 401
+          status=$(web --output /dev/null --write-out '%{http_code}' https://squirrel.localhost/api/v1/inventory)
+          echo "Anonymous inventory HTTP status $status"
+          test "$status" = 401
 
       - name: Verify PostgreSQL Compose startup, restart and restore
         env:

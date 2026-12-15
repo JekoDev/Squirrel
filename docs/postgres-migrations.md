@@ -1,5 +1,7 @@
 # PostgreSQL migration runner
 
+Migration 0047 adds per-account external model grants and daily usage with forced tenant row security and the workspace write guard. Reapply the runtime and reset operator grants. Before rollout, review the [new access defaults](brain.md#external-model-access-and-daily-input-limits) with workspace admins. Non-admin accounts now require explicit authorization for each external model.
+
 Migration 0045 stores one reorder schedule per warehouse with forced row security and the workspace write guard. Reapply the runtime and reset operator grants. Keep the worker running for scheduled checks. Reorder approval creates an internal purchase order only.
 
 Migration 0044 adds the durable workspace reset log and a transaction-scoped exception for journal deletion by the maintenance operator. Reapply the runtime grants. For opt-in reset tests only, provision a dedicated login and apply [the operator grants](../scripts/postgres-grant-reset.sql) separately. Keep its credentials out of the web API. See [operator setup and outcome checks](workspace-reset.md#postgresql-einrichten).

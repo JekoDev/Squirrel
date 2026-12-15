@@ -3731,6 +3731,35 @@ function assembleServer(options: ServerOptions, tenantId: string, moduleRegistry
   });
 
   registerBrainHistory(app,historyLog,auditEvents);
+  app.get('/api/v1/brain/quotas',async (request,reply)=>{
+    reply.header('Cache-Control','no-store');
+    const actor=principalFor(request);
+    const {destination,provider}=await tenantBrainProvider(actor.tenantId);
+    if(!destination||!provider.provider?.remote) return {destination:null,accounts:[]};
+    const accounts=await brainProviderSettings.quotas({kind:'list',tenantId:actor.tenantId,destination,
+      ...(actor.role==='admin'?{}:{userId:actor.id})});
+    return {destination,currentUserId:actor.id,accounts};
+  });
+  app.put<{Body:{userId:string;destination:string;dailyLimit:number}}>('/api/v1/brain/quotas',{
+    schema:{body:{type:'object',additionalProperties:false,required:['userId','destination','dailyLimit'],properties:{
+      userId:{type:'string',minLength:1,maxLength:200},destination:{type:'string',pattern:'^[a-f0-9]{64}$'},
+      dailyLimit:{type:'integer',minimum:0,maximum:10000000},
+    }}},
+    preValidation:async request=>{
+      if(!Number.isSafeInteger(request.body?.dailyLimit)||typeof request.body.userId!=='string'||typeof request.body.destination!=='string')
+        throw new DomainError('AI_LIMIT_INVALID','Choose a user and destination and enter a whole number.',400);
+    },
+  },async request=>{
+    const actor=principalFor(request);
+    requireBrainAdmin(actor);
+    const {destination,provider}=await tenantBrainProvider(actor.tenantId);
+    if(!destination||!provider.provider?.remote||destination!==request.body.destination)
+      throw new DomainError('AI_PROVIDER_CHANGED','Review the active external provider.',409);
+    const [account]=await brainProviderSettings.quotas({kind:'limit',actorId:actor.id,tenantId:actor.tenantId,
+      destination,userId:request.body.userId,dailyLimit:request.body.dailyLimit});
+    if(!account) throw new DomainError('AI_ACCOUNT_UNKNOWN','Choose an active account in this workspace.',404);
+    return account;
+  });
   app.get('/api/v1/brain/status',async request=>{
     const {tenantId}=principalFor(request);
     return brainStatus(await tenantBrainProvider(tenantId),tenantId);
@@ -4104,6 +4133,19 @@ function assembleServer(options: ServerOptions, tenantId: string, moduleRegistry
       const requestTools = requestedOrderNumber
         ? [...brainTools, buildOrderStatusTool({ inventoryReadRepository, expectedOrderNumber: requestedOrderNumber, warehouseAccess })]
         : brainTools;
+      if(provider.remote){
+        if(!selection?.destination) throw new DomainError('AI_PROVIDER_CHANGED','Review the active external provider.',409);
+        const {countTokens}=await import('gpt-tokenizer/encoding/o200k_base');
+        const count=(text:string)=>countTokens(text,{disallowedSpecial:new Set<string>()});
+        const tokens=history.reduce((sum,entry)=>sum+count(entry.content),count(message));
+        const scope={tenantId:actor.tenantId,userId:actor.id,destination:selection.destination};
+        const [charged]=await brainProviderSettings.quotas({...scope,kind:'charge',tokens});
+        if(!charged){
+          const [current]=await brainProviderSettings.quotas({...scope,kind:'list'});
+          if(!current||current.dailyLimit===0) throw new DomainError('AI_REMOTE_FORBIDDEN','External model access requires an administrator grant.',403);
+          throw new DomainError('AI_QUOTA_EXCEEDED','This request exceeds your remaining daily input tokens.',429);
+        }
+      }
       const result = await historyLog.record({tenantId:actor.tenantId,actorId:actor.id,id:requestId,profile:selection?.profile},
         provider,message,active=>answerWithReadTools({
         provider:active,

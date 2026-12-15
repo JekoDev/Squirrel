@@ -2,6 +2,16 @@
 
 Squirrel Brain is optional. With no provider configured, the rest of Squirrel remains usable and no model request is made.
 
+## External model access and daily input limits
+
+The server operator configures a provider and credentials. An administrator selects the external model for the workspace. Under **Squirrel Brain → Manage access and daily limits** choose an active account, enter a daily allowance such as 2,000 and select **Allow with limit**. **Revoke access** sets the limit to zero. Non-admin users start with no external access. Admins start without a cap and can set a limit for themselves. Local help, built-in stock lookups and local models remain available under their usual permissions.
+
+Each workspace, account and external destination has its own counter. Changing the endpoint, profile or model creates a different destination. Returning to the original destination retains its permissions and usage. Limits reset at 00:00 UTC. Changing or revoking a grant does not erase the day's usage. Existing grants are retained when a profile is temporarily unavailable.
+
+The server counts the new message and supplied conversation history with the local `o200k_base` tokenizer. The cost is debited once per external chat turn before dispatch, including failed provider attempts. Rejected requests do not consume allowance. Start a new chat to leave earlier messages out. Internal instructions, tool calls, output and administrator connection tests are excluded. This allowance controls user input in Squirrel. Provider billing may count additional tokens or use a different tokenizer.
+
+**Deutsch** · Öffne bei einem aktiven externen Anbieter **Squirrel Brain → Zugriff und Tageslimits verwalten**. Wähle das Konto, gib zum Beispiel 2.000 Eingabetokens pro Tag frei und speichere. Ein Entzug sperrt neue externe Chats für dieses Modell. Die lokale Hilfe bleibt verfügbar. Die Anzeige nennt das Restkontingent bis 00:00 UTC. Der mitgesendete Verlauf zählt mit. Die Anbieterabrechnung kann abweichen.
+
 ## Try Gemma 4 E2B locally
 
 Install [Ollama](https://ollama.com/download) on the Squirrel API host and download [Gemma 4 E2B](https://ollama.com/library/gemma4:e2b) with `ollama pull gemma4:e2b`. Run `ollama list` to verify the tag. Keep Ollama on loopback. Use the settings below, restart the Squirrel API and check the provider in Squirrel Brain. For a slow CPU, increase the timeout within the supported range.

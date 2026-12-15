@@ -2250,6 +2250,102 @@
         }
       }
     },
+    "/api/v1/brain/quotas": {
+      "get": {
+        "operationId": "get_brain_quotas",
+        "tags": [
+          "brain"
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-squirrel-permission": "stock.read",
+        "x-squirrel-roles": [
+          "admin",
+          "warehouse_manager",
+          "operator",
+          "viewer"
+        ],
+        "parameters": [],
+        "responses": {
+          "2XX": {
+            "description": "Successful response. See the API reference for operation-specific results.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "put": {
+        "operationId": "put_brain_quotas",
+        "tags": [
+          "brain"
+        ],
+        "security": [
+          {
+            "session": [],
+            "csrf": []
+          }
+        ],
+        "x-squirrel-permission": "dashboard.manage",
+        "x-squirrel-roles": [
+          "admin"
+        ],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "userId",
+                  "destination",
+                  "dailyLimit"
+                ],
+                "properties": {
+                  "userId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "destination": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  },
+                  "dailyLimit": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 10000000
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Successful response. See the API reference for operation-specific results.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/api/v1/brain/status": {
       "get": {
         "operationId": "get_brain_status",

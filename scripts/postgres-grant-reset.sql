@@ -28,6 +28,7 @@ GRANT SELECT, INSERT, DELETE ON
   public.audit_log,
   public.auth_sessions,
   public.background_jobs,
+  public.brain_remote_quotas,
   public.brain_external_history,
   public.reorder_schedules,
   public.catalog_import_idempotency,

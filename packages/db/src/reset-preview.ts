@@ -7,7 +7,7 @@ type Table = { name: string; scoped: boolean };
 const shared = [
   'pending_reset_setup',
   'reorder_schedules',
-  'brain_external_history',
+  'brain_remote_quotas','brain_external_history',
   'order_confirmations',
   'tenant_brain_remote_selection',
   'message_deliveries','user_messages',

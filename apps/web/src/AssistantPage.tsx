@@ -1,6 +1,7 @@
 import { helpQuestion, shipmentQuestion, valuationQuestion, traceQuestion, stockQuestion } from '@squirrel/domain';
 import { useEffect, useState, type FormEvent } from 'react';
 import { ApiError, get, patch, post, postWithIdempotency, put } from './api.ts';
+import { BrainQuotas } from './BrainQuotas.tsx';
 import { type Locale, type MessageKey } from './i18n.ts';
 import type { DashboardLayout, DashboardLayoutRevision } from '@squirrel/layouts';
 import type { ModuleDescriptor } from '@squirrel/modules/renderers';
@@ -281,7 +282,8 @@ export function AssistantPage({ t, locale, isAdmin, canManageCatalog, modules, o
     setUserCreatePasswordConfirmation('');
     setConfirmAdminUserCreation(false);
     setProposalNotice('');
-    setMessages((current) => [...current, { id: crypto.randomUUID(), role: 'user', content: message, localOnly,destination:status?.destination }]);
+    const messageId=crypto.randomUUID();
+    setMessages((current) => [...current, { id: messageId, role: 'user', content: message, localOnly,destination:status?.destination }]);
     setLoading(true);
     try {
       const response = await post<
@@ -324,6 +326,18 @@ export function AssistantPage({ t, locale, isAdmin, canManageCatalog, modules, o
       if (!answer) throw new Error(t('brainRequestError'));
       setMessages((current) => [...current, { id: crypto.randomUUID(), role: 'assistant', content: answer, tools: usedTools,destination:status?.destination, localOnly: localOnly || response.renderer==='trace-choice' || response.renderer==='stock-choice' }]);
     } catch (issue) {
+      if(issue instanceof ApiError&&issue.code&&['AI_REMOTE_FORBIDDEN','AI_QUOTA_EXCEEDED','AI_PROVIDER_CHANGED'].includes(issue.code)){
+        setMessages(current=>current.filter(item=>item.id!==messageId));
+        setDraft(message);
+      }
+      if(issue instanceof ApiError&&issue.code==='AI_REMOTE_FORBIDDEN'){
+        setError(locale==='de'?'Bitte einen Admin um Freigabe für dieses Modell. Die lokale Hilfe bleibt verfügbar.':'Ask an admin to enable this model. Local help remains available.');
+        return;
+      }
+      if(issue instanceof ApiError&&issue.code==='AI_QUOTA_EXCEEDED'){
+        setError(locale==='de'?'Dein Restkontingent reicht für diese Anfrage nicht aus. Versuche eine kürzere Nachricht in einem neuen Chat.':'This exceeds your remaining tokens. Try a shorter message in a new chat.');
+        return;
+      }
       if(issue instanceof ApiError&&issue.code==='AI_PROVIDER_CHANGED'){
         setError(locale==='de'?'Anbieter geändert. Squirrel Brain neu öffnen und das Ziel prüfen.':'Provider changed. Reopen Squirrel Brain and review the destination.');
         return;
@@ -575,6 +589,7 @@ export function AssistantPage({ t, locale, isAdmin, canManageCatalog, modules, o
         {status?.remote && <span className="assistant-remote-badge">{t('brainRemote')}</span>}
       </div>
       {status?.remote && <div className="assistant-privacy-note">{t('brainRemoteNotice')}</div>}
+      {status?.remote && status.destination && <BrainQuotas key={status.destination} destination={status.destination} admin={isAdmin} de={locale==='de'} busy={loading}/>}
       {status?.remote && !!status.historyDays && <div className="history-notice" role="note">{locale==='de'
         ? 'Externe Anfragen und Antworten werden verschlüsselt gespeichert und sind für Administratoren sichtbar. Aufbewahrung in Tagen: '+status.historyDays+'. Bitte keine vertraulichen Daten eingeben.'
         : 'External prompts and answers are stored encrypted and visible to administrators. Retention in days: '+status.historyDays+'. Avoid confidential information.'}</div>}
@@ -754,6 +769,8 @@ export function AssistantPage({ t, locale, isAdmin, canManageCatalog, modules, o
       <p className="assistant-scope-note assistant-routing" role="status" data-local={localOnly}>
         {t(localOnly ? 'localRequestHint' : 'localSalesHint')}
       </p>
+      {status?.remote&&messages.length>0&&<button type="button" className="text-button" disabled={loading}
+        onClick={()=>{setMessages([]);setError('');}}>{locale==='de'?'Neuer Chat ohne bisherigen Verlauf':'Start a new chat without history'}</button>}
       <form className="assistant-composer" onSubmit={(event) => void submit(event)}>
         <label className="sr-only" htmlFor="assistant-message">{t('assistantPrompt')}</label>
         <textarea id="assistant-message" value={draft} onChange={(event) => setDraft(event.target.value)} placeholder={t('assistantPrompt')} maxLength={1000} disabled={loading} />

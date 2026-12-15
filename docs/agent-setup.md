@@ -51,8 +51,12 @@ Prüfe am API-Ursprung `GET /api/v1/health` und `GET /api/v1/auth/status`. Erwar
 1. Prüfe die vorhandene Einstellung in **Squirrel Brain → Modellanbieter einstellen**. Erkläre, dass die Auswahl für den Arbeitsbereich gilt. Bewahre eine bestehende Auswahl, bis die Person einem Wechsel zugestimmt hat.
 2. Prüfe die [Modellinformationen](https://ollama.com/library/gemma4:e2b) und installiere bei Bedarf [Ollama](https://ollama.com/download) auf dem Rechner der API. Prüfe, dass Ollama lokal läuft und kein externer Dienst ausgewählt ist. Mit `ollama list` prüfen, nur bei fehlendem Modell `ollama pull gemma4:e2b` ausführen und anschließend den Modellnamen erneut prüfen.
 3. Wähle als Admin **Lokales Modell → Ollama**, Endpunkt `http://127.0.0.1:11434`, Modellname `gemma4:e2b`. Klicke **Lokalen Anbieter speichern** und **Anbieter prüfen**. Diese Auswahl bleibt beim Neustart erhalten. Der Windows-Schnellstart verwirft geerbte Umgebungsvariablen.
-4. Bei Docker bezeichnet `127.0.0.1` den Netzwerkbereich des API-Containers. Prüfe vor dem Download, ob Ollama dort per Loopback erreichbar ist. Eine Installation allein auf dem Docker-Host genügt nicht. Wenn diese Voraussetzung fehlt, biete den lokalen PC oder den Betrieb ohne Modell an. Lass den externen Modellzugriff deaktiviert.
+4. Bei Docker verwende für Schritt 2 das [Serverprofil Gemma](server-wizard.md#ki-auf-dem-server-auswählen). Dort bezeichnet `127.0.0.1` den Netzwerkbereich des API-Containers. Eine Installation allein auf dem Docker-Host genügt nicht. Lass den externen Modellzugriff deaktiviert.
 5. Teste Verbindung und Werkzeugaufrufe und fordere einen Entwurf an, etwa „Lege den Artikel Waldtasse mit SKU WALD-042, Kategorie Keramik, Einheit Stück, Meldebestand 5 und Sicherheitsbestand 2 an.“ Zeige den Entwurf vor dem Speichern. Eine Antwort aus der eingebauten Hilfe allein belegt keine Modellverbindung. Bei Problemen lasse Squirrel nutzbar und erkläre, was bei Gemma noch fehlt. [Details zu Squirrel Brain](brain.md)
+
+## Wenn bereits ein externer KI-Anbieter vorhanden ist
+
+Frage „Möchtest du den von deiner Firma freigegebenen Anbieter nutzen?“ Erkläre vorab, welche Daten extern verarbeitet werden und dass Kosten entstehen können. Prüfe [Freigabe und Restkontingent](brain.md#external-model-access-and-daily-input-limits). Ändere die Auswahl für den Arbeitsbereich nur im Auftrag eines Admins. Frage den Admin, wer den Anbieter nutzen darf und wie viele Eingabetokens pro Tag erlaubt sind. 2.000 sind ein Beispiel. Vergib keine Rechte auf eigene Initiative. Ist das Kontingent erschöpft oder fehlt die Freigabe, zeige die lokale Hilfe und erkläre, wie die Person ihren Admin um Freigabe bittet.
 
 ## Gewünschte Apps bereitstellen
 

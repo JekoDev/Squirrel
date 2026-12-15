@@ -808,6 +808,11 @@ tbody tr:hover { background: #fafcf9; }
 .assistant-provider-check { display: grid; justify-items: start; gap: 8px; padding: 11px 12px; border: 1px solid #e4ebe3; border-radius: 8px; background: #fbfcfa; }
 .assistant-provider-options summary { cursor: pointer; font-size: 12px; font-weight: 600; padding: 10px 0; }
 .assistant-provider-options[open] > section { margin-bottom: 10px; }
+.brain-quota { padding: 12px 14px; background: #f3f8f4; border: 1px solid var(--line); border-radius: 10px; font-size: 13px; overflow-wrap: anywhere; }
+.brain-quota p { margin: 4px 0; line-height: 1.5; }
+.brain-quota form { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; margin-top: 12px; }
+.brain-quota label { display: grid; gap: 5px; max-width: 100%; }
+.brain-quota input,.brain-quota select { min-width: 0; width: 100%; border: 1px solid var(--line); border-radius: 7px; padding: 9px; }
 .brain-remote-options { display:grid; gap:10px; min-width:0; width:100%; margin:0; padding:12px; border:1px solid var(--border); border-radius:10px; overflow-wrap:anywhere; }
 .brain-remote-options legend { font-weight:650; }
 .brain-remote-options select { display:block; min-width:0; width:100%; margin-top:5px; background:var(--surface); color:var(--text-primary); padding:9px; border:1px solid var(--border); border-radius:8px; }
