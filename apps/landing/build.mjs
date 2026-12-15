@@ -60,7 +60,7 @@ for (const lang of ['en','de']) {
     [t('Do I need AI?','Brauche ich KI?'),t('No. Stock, orders, approvals and the searchable help work without a model. Connect a local model for product drafts without paying per request.','Nein. Bestand, Bestellungen, Freigaben und die durchsuchbare Hilfe funktionieren ohne Modell. Mit einem lokalen Modell erstellst du Artikelentwürfe ohne API-Kosten pro Anfrage.')],
     [t('What if the connection drops?','Was passiert bei einem Verbindungsabbruch?'),t('A prepared device queues supported tasks offline. Reconnect to sync changes and check conflicts before continuing.','Auf einem vorbereiteten Gerät landen unterstützte Vorgänge in einer Warteschlange. Sobald du wieder online bist, kannst du Änderungen abgleichen und Konflikte prüfen.')],
     [t('Who can edit stock?','Wer kann Bestände ändern?'),t('Assign access per warehouse. A teammate can edit stock at one site and only view it at another.','Du vergibst Rechte pro Lager. So kann jemand an einem Standort Bestände ändern und an einem anderen nur einsehen.')],
-    [t('Can I try Squirrel today?','Kann ich Squirrel bereits ausprobieren?'),t('Open the live demo to receive stock, transfer it between bins and reserve it for a customer. Each tab has its own sample data. AI and external actions are disabled. The repository is still private.','In der Live-Demo kannst du Ware annehmen, umlagern und für einen Kunden reservieren. Jeder Tab hat eigene Testdaten. KI und externe Aktionen sind deaktiviert. Das Repository ist noch privat.')]
+    [t('Can I try Squirrel today?','Kann ich Squirrel bereits ausprobieren?'),t('Receive stock, move it between bins or reserve it for a customer. Switch between operator and admin to try the product archive. Each tab has its own sample data. AI and external actions are disabled. The source is available on GitHub under the MIT license.','Nimm Ware an, lagere sie um oder reserviere sie für einen Kunden. Wechsle zwischen Mitarbeiter und Admin, um das Artikelarchiv auszuprobieren. Jeder Tab hat eigene Testdaten. KI und externe Aktionen sind deaktiviert. Den Quellcode findest du unter der MIT-Lizenz auf GitHub.')]
   ];
   await writeFile(join(out,de?'de.html':'index.html'),`<!doctype html>
 <html lang="${lang}"><head>
@@ -73,7 +73,7 @@ ${metadata(lang,'Squirrel · '+title,description)}
 <div class="tools"><a class="lang" lang="${t('de','en')}" href="${t('de.html','index.html')}">${t('DE','EN')}</a>
 <a class="git" href="${repo}">${github} GitHub ↗</a></div></header>
 <main><section class="intro">
-<div class="eyebrow"><b></b>${t('Private preview','Private Vorschau')} · Squirrel 1.0</div>
+<div class="eyebrow"><b></b>${t('Public preview','Öffentliche Vorschau')} · Squirrel 1.0</div>
 <h1>${t('Your warehouse.','Dein Lager.')}<br><em>${t('Your rules.','Deine Regeln.')}</em></h1>
 <p>${description}</p>
 <div class="actions"><a class="primary live" href="demo/${de?'de.html':''}">${t('Live demo','Live-Demo')} →</a>
