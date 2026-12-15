@@ -38,6 +38,8 @@ Die Auswahl erweitert den bisherigen Umfang. Sie zieht beispielsweise keine voll
 
 ### Android-Prüfungen (R21 und R25)
 
+Am 15.12.2026 bestätigte der [Update-Test](../apps/android/README.md#rehearse-an-android-update) im Emulator für Haupt-App und Scanner den Wechsel von Testversion 9999 auf 10000 mit jeweils gleichem temporärem Signaturschlüssel. Nach 30 Sekunden im Hintergrund blieben Server und Anmeldung erhalten. Der Scanner übertrug eine offline bestätigte Zählung nach dem Update genau einmal. Beide Abmeldungen gelangen. Bei einem früheren Versuch unmittelbar nach der Anmeldung verlor die ältere App die Sitzung. Die neue Version speichert Cookies beim Pausieren. Ein sofortiges Update von dieser Version aus bleibt zu prüfen.
+
 Am 15.12.2026 im isolierten Android-17-Emulator mit WebView 145.0.7632.218 beide Testpakete über zwei lokale HTTPS-Adressen geprüft. Die Testseite setzte ein Cookie, schrieb in localStorage, IndexedDB und Cache Storage und registrierte einen Service Worker. Beim erneuten Öffnen derselben Adresse blieben alle fünf erhalten. Abbrechen öffnete den zweiten Server nicht. Nach dem bestätigten Wechsel und dem Rückwechsel waren alle fünf Prüfwerte leer. Die temporäre Test-CA galt ausschließlich für localhost in separaten Testpaketen. Die Prüfung belegt keine physische Datenvernichtung.
 
 Der [Android-Job für ba2d0ad](https://github.com/JekoDev/Squirrel/actions/runs/49442372159/job/152194778454) prüfte beide Vorschauen, ihre Prüfsummen und die Signaturprüfung mit temporären Schlüsseln. Beide Vorschauen verweigerten im Android-17-Emulator eine Verbindung mit nicht vertrauenswürdigem Zertifikat. Sie behielten die Serveradresse nach dem Neustart.

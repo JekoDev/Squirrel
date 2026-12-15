@@ -216,7 +216,14 @@ public final class MainActivity extends Activity {
     }
 
     public void onBackPressed() { back(); }
-    protected void onPause() { foreground = false; if (browser != null) browser.onPause(); super.onPause(); }
+    protected void onPause() {
+        foreground = false;
+        if (browser != null) {
+            browser.onPause();
+            CookieManager.getInstance().flush();
+        }
+        super.onPause();
+    }
     protected void onResume() { super.onResume(); foreground = true; if (browser != null) browser.onResume(); }
     protected void onDestroy() { closeBrowser(); super.onDestroy(); }
 }

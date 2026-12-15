@@ -26,6 +26,12 @@ The [CI workflow](../../.github/workflows/ci.yml) builds both previews and check
 
 Run `python apps/android/test/signing.py` to rehearse both release builds. The test rejects missing credentials and a mismatched fingerprint before checking the two valid packages against the certificate exported from a temporary keystore. It removes the temporary directory on exit. CI receives no production keys and publishes no APKs.
 
+### Rehearse an Android update
+
+Use a disposable, unlocked English API 37 emulator named `SquirrelSwitch` at `emulator-5584` (800 × 1600, 320 dpi, default keyboard and font, no prompts). The test sends taps and text to this emulator. Leave it in the foreground with no personal data. Build the web app first. You also need the Android build tools above, Node dependencies, OpenSSL, Git history including `9b85ef0` and an unused device port 39447.
+
+Run `python apps/android/test/upgrade.py` from the repository root. Each pair uses a temporary key, isolated package name and local HTTPS fixture. Version 9999 uses the earlier activity with today's build tooling. Version 10000 uses the current activity. The test backgrounds each app for 30 seconds before upgrading, checks server selection and session continuity, then signs out. The scanner must deliver one previously queued count exactly once. Set `SQUIRREL_SCANNER_ONLY=1` to repeat just the scanner run. Only the test packages are uninstalled. Repeat with final signed builds on physical devices before release.
+
 ## Release gate R25
 
 The 2026-12-15 preview check used a clean Android 17 emulator (API 37, WebView 145.0.7632.218). Both APKs installed separately. A temporary HTTPS server presented a self-signed certificate for its loopback address. Both WebViews refused the handshake and returned to server selection with an error message. The main app showed English and the scanner showed German. The scanner remembered its address after reopening. The test service received no HTTP request. This check covers the error path only.
