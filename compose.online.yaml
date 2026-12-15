@@ -2,7 +2,10 @@
 services:
   api:
     ports: !reset []
-    networks: [default, edge]
+    networks:
+      default: {}
+      edge:
+        ipv4_address: 172.30.217.3
     environment:
       SQUIRREL_ALLOWED_HOSTS: "localhost,127.0.0.1,${SQUIRREL_DOMAIN:?Missing domain}"
       SQUIRREL_ALLOWED_ORIGINS: "https://${SQUIRREL_DOMAIN:?Missing domain}"

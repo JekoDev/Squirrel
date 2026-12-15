@@ -115,6 +115,10 @@ jobs:
           }
           trap 'online down --volumes' EXIT
           test -z "$(online port api 3001 2>/dev/null || true)"
+          for attempt in $(seq 1 30); do
+            online exec -T edge test -s /data/caddy/pki/authorities/local/root.crt && break
+            sleep 1
+          done
           online exec -T edge cat /data/caddy/pki/authorities/local/root.crt > "$RUNNER_TEMP/squirrel-ca.crt"
           web() {
             curl --resolve squirrel.localhost:443:127.0.0.1 --cacert "$RUNNER_TEMP/squirrel-ca.crt" --silent --show-error --retry 5 --retry-connrefused "$@"
