@@ -59,6 +59,21 @@ test('online setup requires a private bootstrap, isolated HTTPS overlay and stab
   assert.throws(()=>setupServer(context),/Online-Modus/);
 });
 
+test('a concurrent online setup cannot overwrite another domain or launch the proxy',t=>{
+  const {context,calls}=fixture(t);
+  context.status.bootstrapRequired=false;
+  setupServer(context);
+  const target=join(context.dir,'.env.squirrel-online');
+  calls.length=0;
+  const run=args=>{
+    if(args.includes('exec')) writeFileSync(target,'SQUIRREL_DOMAIN=first.example.org\n',{mode:0o600});
+    return context.run(args);
+  };
+  assert.throws(()=>setupOnline('second.example.org',{...context,run}),{code:'EEXIST'});
+  assert.equal(readFileSync(target,'utf8'),'SQUIRREL_DOMAIN=first.example.org\n');
+  assert.ok(!calls.some(args=>args.includes('up')));
+});
+
 test('wizard refuses an orphaned volume, a pre-existing setup, and reset recovery',t=>{
   const {context,path}=fixture(t);
   assert.throws(()=>setupServer({...context,run:args=>args.includes('volume')?'existing':''}),/Bestehende/);

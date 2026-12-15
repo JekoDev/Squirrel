@@ -22,22 +22,34 @@ function docker(args,quiet=false) {
   return result.stdout?.trim();
 }
 
+function loadOrCreate(path,limit,message,prepare) {
+  try {
+    return readPrivateFile(path,limit,message);
+  } catch(error) {
+    if(error.code!=='ENOENT') throw error;
+  }
+  const contents=prepare();
+  // Never replace a file created by a concurrent installer during the Docker checks.
+  writeFileSync(path,contents,{flag:'wx',mode:0o600});
+  const saved=readPrivateFile(path,limit,message);
+  if(saved!==contents) throw new Error(message);
+  return saved;
+}
+
 export function setupServer({dir=root,run=docker,show=console.log}={}) {
   const path=resolve(dir,file);
   if(existsSync(resolve(dir,'.env.squirrel-online'))) throw new Error('Online-Modus eingerichtet. Verwende die Online-Anleitung.');
   const compose=(args,quiet)=>run(['compose','--project-name',project,'--env-file',file,'-f','compose.postgres.yaml',...args],quiet);
   run(['compose','version'],true);
   run(['info','--format','{{.ServerVersion}}'],true);
-  if(!existsSync(path)) {
+  const text=loadOrCreate(path,16384,'Konfiguration muss eine private Datei sein. Auf Linux nur dem Eigentümer Zugriff geben.',()=>{
     if(existsSync(resolve(dir,'.env.postgres')) ||
       run(['volume','ls','--filter','name='+project+'_pg-data','--quiet'],true) ||
       run(['ps','-aq','--filter','label=com.docker.compose.project='+project],true))
       throw new Error('Bestehende Installation erkannt. Bitte die ursprüngliche Konfiguration verwenden.');
-    const config=marker+[...schema,'SQUIRREL_BOOTSTRAP_TOKEN'].map(key=>key+'='+secret()).join('\n')+
+    return marker+[...schema,'SQUIRREL_BOOTSTRAP_TOKEN'].map(key=>key+'='+secret()).join('\n')+
       '\nSQUIRREL_TENANT_ID=main\nSQUIRREL_TENANT_NAME=Squirrel\nSQUIRREL_HOST_PORT=3001\n';
-    writeFileSync(path,config,{flag:'wx',mode:0o600});
-  }
-  const text=readPrivateFile(path,16384,'Konfiguration muss eine private Datei sein. Auf Linux nur dem Eigentümer Zugriff geben.');
+  });
   const config=parseEnv(text);
   const token=config.SQUIRREL_BOOTSTRAP_TOKEN;
   const keys=token===undefined?schema:[...schema,'SQUIRREL_BOOTSTRAP_TOKEN'];
@@ -84,16 +96,14 @@ export function setupOnline(domain,{dir=root,run=docker}={}) {
   const overlay='.env.squirrel-online';
   const target=resolve(dir,overlay);
   const expected='SQUIRREL_DOMAIN='+domain+'\n';
-  if(existsSync(target)){
-    if(readPrivateFile(target,512,'Ungültige Online-Konfiguration.')!==expected)
-      throw new Error('Die gespeicherte Domain weicht ab. Prüfe die vorhandene Installation.');
-  }else{
+  const saved=loadOrCreate(target,512,'Ungültige Online-Konfiguration.',()=>{
     const status=JSON.parse(run([...base,'-f','compose.postgres.yaml','exec','-T','api','node','-e',
       "fetch('http://127.0.0.1:3001/api/v1/auth/status').then(r=>r.json()).then(s=>console.log(JSON.stringify(s)))"],true));
     if(status.tenantId!=='main'||status.bootstrapRequired!==false||status.resetSetupRequired)
       throw new Error('Die private Ersteinrichtung ist noch nicht abgeschlossen.');
-    writeFileSync(target,expected,{flag:'wx',mode:0o600});
-  }
+    return expected;
+  });
+  if(saved!==expected) throw new Error('Die gespeicherte Domain weicht ab. Prüfe die vorhandene Installation.');
   const args=[...base,'--env-file',overlay,'-f','compose.postgres.yaml','-f','compose.online.yaml'];
   run([...args,'config','--quiet']);
   run([...args,'up','-d','--no-build','--wait','--wait-timeout','180']);
