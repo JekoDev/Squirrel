@@ -437,7 +437,7 @@ export class SqliteCatalogRepository implements CatalogRepository {
       if (changed) {
         this.db.prepare(`UPDATE ${target} SET handling_flags=?,handling_version=handling_version+1 WHERE ${predicate}`).run(flags,...args);
         await this.auditEvents.append({tenantId,actorId,action:'catalog.handling.update',resourceType:target==='lots'?'lot':'product',
-          resourceId:id,details:{productId,before,after},occurredAt:isoNow()});
+          resourceId:id,details:{productId,before,after,...(context.agentApproval&&{agentApproval:context.agentApproval})},occurredAt:isoNow()});
       }
       return after;
     });

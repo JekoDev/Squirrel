@@ -3663,9 +3663,12 @@ function assembleServer(options: ServerOptions, tenantId: string, moduleRegistry
       expectedSku=>buildProductUpdateProposalTool({catalog:catalogRepository,expectedSku}),
       expectedSku=>buildInternalBarcodeProposalTool({catalog:catalogRepository,expectedSku}),
     ],
-    async lookup(actor,query,mode,locale,tool) {
+    async inventory(actor){
       const allowed=await warehouseAccess.accessibleWarehouseIds(actor,'view');
-      const visible=rowsForWarehouses(await inventoryReadRepository.listInventory(actor.tenantId,businessDate(),[...allowed]),allowed);
+      return rowsForWarehouses(await inventoryReadRepository.listInventory(actor.tenantId,businessDate(),[...allowed]),allowed);
+    },
+    async lookup(actor,query,mode,locale,tool) {
+      const visible=await this.inventory(actor);
       const request={mode,query,...(tool==='inventory.handling'?{handling:true as const}:{})};
       const matches=stockMatches(await catalogRepository.listProducts(actor.tenantId),visible,request);
       if(matches.length>1) return {status:'clarification_needed',prompt:stockPrompt(matches,request,locale),

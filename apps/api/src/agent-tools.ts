@@ -3,15 +3,19 @@ import {encodeJson} from './json-response.ts';
 import {Ajv, type ValidateFunction} from 'ajv';
 import type {FastifyInstance} from 'fastify';
 import {DomainError} from '@squirrel/domain';
-import {handlingCodes} from '../../../packages/domain/src/handling.ts';
+import {handlingCodes,type HandlingCode} from '../../../packages/domain/src/handling.ts';
+import type {InventoryReadRow} from './inventory-read-repository.ts';
 import type {AuthRepository} from '@squirrel/db';
 import {hasPermission,principalFor,type AuthPrincipal} from './auth.ts';
 import type {BrainProposal,BrainProposalTool,BrainReadTool,BrainLocale} from './brain-service.ts';
 import type {CatalogRepository} from './catalog-repository.ts';
 import type {WarehouseAccessRepository} from './warehouse-access.ts';
 
-type ProductDraft=Extract<BrainProposal,{kind:'catalog.product_create'|'catalog.product_update'|'catalog.internal_barcode'}>;
+type HandlingDraft={kind:'catalog.handling';sku:string;productId:string;productName:string;
+  lotId?:string;lotCode?:string;expectedVersion:number;current:HandlingCode[];markers:HandlingCode[]};
+type ProductDraft=Extract<BrainProposal,{kind:'catalog.product_create'|'catalog.product_update'|'catalog.internal_barcode'}>|HandlingDraft;
 type Dependencies={
+  inventory:(actor:AuthPrincipal)=>Promise<InventoryReadRow[]>;
   catalog:CatalogRepository; access:WarehouseAccessRepository; auth:AuthRepository;
   reads:BrainReadTool[]; proposals:((sku:string)=>BrainProposalTool)[];
   lookup:(actor:AuthPrincipal,query:string,mode:'sku'|'barcode'|'product',locale:BrainLocale,
@@ -61,6 +65,44 @@ const forbidden=()=>new DomainError('AGENT_ACCESS_DENIED','Tool or request unava
 const unavailable=()=>new DomainError('AGENT_REVIEW_UNAVAILABLE','Review expired or no longer available.',409);
 const busy=()=>new DomainError('AGENT_LIMIT','Too many requests. Try again later.',429);
 const hash=(value:unknown)=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
+
+const markerTool='product.propose_handling';
+const markerInput=obj({
+  sku:{type:'string',minLength:1,maxLength:48,pattern:'^[A-Za-z0-9][A-Za-z0-9._/-]*$'},
+  target:{type:'string',enum:['product','lot']},lotCode:{type:'string',minLength:1,maxLength:100},
+  action:{type:'string',enum:['add','remove']},marker:{type:'string',enum:[...handlingCodes]},
+},['sku','target','action','marker']);
+const markerFields={kind:literal('catalog.handling'),sku:string,productId:string,productName:string,
+  expectedVersion:integer,current:markers,markers};
+const markerOutput={oneOf:[
+  obj({status:literal('awaiting_confirmation'),requestId:string,tool:literal(markerTool),digest:string,
+    expiresAt:string,canDecide:{const:false},draft:{oneOf:[obj(markerFields),obj({...markerFields,lotCode:string,lotId:string})]}}),
+  obj({status:literal('clarification_needed'),prompt:string,missingFields:list(string,5)}),
+]};
+
+function markerDraft(rows:InventoryReadRow[],args:Record<string,unknown>):HandlingDraft{
+  const matches=rows.filter(row=>row.sku===args.sku);
+  const product=matches[0];
+  if(!product || matches.some(r=>r.productId!==product.productId))
+    throw new DomainError('HANDLING_TARGET_NOT_FOUND','Check the exact product SKU.',404);
+  const lots=new Map<string,InventoryReadRow>();
+  if(args.target==='lot'){
+    for(const row of matches){
+      for(const lot of row.lots as InventoryReadRow[]){
+        if(lot.lotCode===args.lotCode)lots.set(String(lot.id),lot);
+      }
+    }
+    if(lots.size!==1)throw new DomainError('HANDLING_TARGET_NOT_FOUND','Check the exact lot code for this SKU.',404);
+  }
+  const lot=lots.values().next().value;
+  const target=lot??product;
+  const current=target.markers as HandlingCode[];
+  const next=handlingCodes.filter(code=>code===args.marker?args.action==='add':current.includes(code));
+  if(next.length===current.length)throw new DomainError('HANDLING_UNCHANGED','This marker already has the requested state.',409);
+  return {kind:'catalog.handling',sku:String(product.sku),productName:String(product.productName),
+    productId:String(product.productId),...(lot?{lotCode:String(lot.lotCode),lotId:String(lot.id)}:{}),
+    expectedVersion:Number(target.markerVersion),current,markers:next};
+}
 
 function draftSchema(tool:BrainProposalTool):Schema {
   const fields=(tool.definition.parameters as {properties:Schema}).properties;
@@ -113,6 +155,10 @@ export function registerAgentTools(app:FastifyInstance,deps:Dependencies){
     registry.set(name,{build,check:validator.compile(parameters),partial:validator.compile({...parameters,required:[]}),validate:validator.compile(outputSchema),
       info:{name,version:1,permission:tool.permission,description,inputSchema:parameters,outputSchema,risk:'business_mutation'}});
   }
+  registry.set(markerTool,{check:validator.compile(markerInput),partial:validator.compile({...markerInput,required:[]}),
+    validate:validator.compile(markerOutput),info:{name:markerTool,version:1,permission:'catalog.manage',
+      description:'Propose adding or removing one recorded marker with an exact SKU. Ask whether it applies to the whole product or one exact lot. Require separate human approval.',
+      risk:'business_mutation',inputSchema:markerInput,outputSchema:markerOutput}});
   const pending=new Map<string,Pending>();
   const calls=new Map<string,number[]>();
   function cleanup(){
@@ -143,7 +189,7 @@ export function registerAgentTools(app:FastifyInstance,deps:Dependencies){
       try {await deps.access.requireAllWarehouseAccess(actor,'edit');writes=true;}
       catch(err){if(!(err instanceof DomainError && err.statusCode===403))throw err;}
     }
-    return {version:1,tools:[...registry.values()].filter(t=>hasPermission(actor.role,t.info.permission)&&(!t.build||writes)).map(t=>t.info)};
+    return {version:1,tools:[...registry.values()].filter(t=>hasPermission(actor.role,t.info.permission)&&(t.info.risk==='read'||writes)).map(t=>t.info)};
   });
   app.post<{Body:Invoke}>('/api/v1/agent/invoke',{schema:{body:input},validatorCompiler,bodyLimit:8192},async (request,reply)=>{
     reply.type('application/json; charset=utf-8');
@@ -157,7 +203,7 @@ export function registerAgentTools(app:FastifyInstance,deps:Dependencies){
       if(!entry.validate(JSON.parse(result)))throw new DomainError('AGENT_RESULT_INVALID','Unexpected tool result.',500);
       return result;
     };
-    if(entry.build)await deps.access.requireAllWarehouseAccess(actor,'edit');
+    if(entry.info.risk==='business_mutation')await deps.access.requireAllWarehouseAccess(actor,'edit');
     if(!entry.check(args)){
       if(!entry.partial?.(args))throw invalid();
       const missingFields=(entry.info.inputSchema.required as string[]).filter(key=>!Object.hasOwn(args,key));
@@ -171,9 +217,14 @@ export function registerAgentTools(app:FastifyInstance,deps:Dependencies){
         (args.mode??'product') as 'product'|'sku'|'barcode',locale,tool));
       return checked({status:'ok',result:await entry.read!.execute(args,actor,locale)});
     }
-    const proposal=entry.build!(String(args.sku).trim().toUpperCase());
-    const draft=await proposal.create(args,actor,locale);
-    if(draft.kind!=='catalog.product_create' && draft.kind!=='catalog.product_update' && draft.kind!=='catalog.internal_barcode')throw invalid();
+    if(tool===markerTool){
+      if(args.target==='product'&&args.lotCode!==undefined)throw invalid();
+      if(args.target==='lot'&&args.lotCode===undefined)return checked({status:'clarification_needed',
+        prompt:locale==='de'?'Welche genaue Chargennummer meinst du?':'Which exact lot code do you mean?',missingFields:['lotCode']});
+    }
+    const draft=tool===markerTool?markerDraft(await deps.inventory(actor),args):
+      await entry.build!(String(args.sku).trim().toUpperCase()).create(args,actor,locale);
+    if(draft.kind!=='catalog.handling'&&draft.kind!=='catalog.product_create' && draft.kind!=='catalog.product_update' && draft.kind!=='catalog.internal_barcode')throw invalid();
     cleanup();
     if(pending.size>=1024 || [...pending.values()].filter(p=>owned(p,actor)).length>=20)throw busy();
     const requestId=randomUUID(),expires=Date.now()+300000;
@@ -215,7 +266,11 @@ export function registerAgentTools(app:FastifyInstance,deps:Dependencies){
       const context={tenantId:actor.tenantId,actorId:actor.id,agentApproval:{tool:entry.tool,requestId,digest,approvedAt:new Date().toISOString()}};
       const {draft}=entry;
       let saved;
-      if(draft.kind==='catalog.product_create'){
+      if(draft.kind==='catalog.handling'){
+        const result=await deps.catalog.setHandling(context,draft.productId,{markerVersion:draft.expectedVersion,
+          markers:draft.markers,...(draft.lotId!==undefined?{lotId:draft.lotId}:{})});
+        saved={sku:draft.sku,version:result.markerVersion};
+      }else if(draft.kind==='catalog.product_create'){
         const {kind:_,...fields}=draft;
         saved=await deps.catalog.createProduct(context,fields);
       }else{

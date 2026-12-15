@@ -78,11 +78,61 @@ test('agent approval is recorded on the product event and an audit failure rolls
   }finally{db.close();}
 });
 
+test('handling drafts require an exact target, separate approval and an unchanged marker version',async t=>{
+  const dir=mkdtempSync(join(tmpdir(),'squirrel-agent-'));
+  const {invoke,get,decide,agent,account}=await fixture(t,dir);
+  const sku='MOSS-001',tool='product.propose_handling';
+  const add={sku,target:'product',action:'add',marker:'fragile'};
+  const read=async()=>ok(await invoke('inventory.handling',{query:sku,mode:'sku'})).result;
+  const lotCode=ok(await get('inventory')).find(r=>r.sku===sku&&r.lots.length).lots[0].lotCode;
+  assert.equal((await invoke(tool,add,await account('warehouse_manager'))).statusCode,403);
+  assert.deepEqual(ok(await invoke(tool,{...add,target:'lot'})).missingFields,['lotCode']);
+  assert.deepEqual(ok(await invoke(tool,{sku,marker:'fragile',action:'add'})).missingFields,['target']);
+  assert.equal((await invoke(tool,{...add,lotCode})).statusCode,422);
+  assert.equal((await invoke(tool,{...add,target:'lot',lotCode:'missing'})).statusCode,404);
+  assert.equal((await invoke(tool,{...add,sku:'MOSS'})).statusCode,404);
+  assert.equal((await invoke(tool,{...add,marker:'other'})).statusCode,422);
+  const draft=ok(await invoke(tool,add));
+  const stale=ok(await invoke(tool,{...add,marker:'corrosive'}));
+  assert.deepEqual((await read()).productMarkers,[]);
+  assert.equal((await decide(draft,'approve',agent)).statusCode,403);
+  assert.equal(ok(await decide(draft)).receipt.version,2);
+  assert.equal((await decide(stale)).statusCode,409);
+  assert.equal((await invoke(tool,add)).statusCode,409);
+  const lot=ok(await invoke(tool,{...add,target:'lot',lotCode,marker:'corrosive'}));
+  assert.equal(lot.draft.lotCode,lotCode);
+  assert.deepEqual(lot.draft.current,[]);
+  assert.equal(ok(await decide(lot)).status,'completed');
+  assert.deepEqual((await read()).markedLots,[{lotCode,markers:['corrosive']}]);
+  const extra=ok(await invoke(tool,{...add,marker:'radioactive'}));
+  assert.deepEqual(extra.draft.markers,['fragile','radioactive']);
+  ok(await decide(extra));
+  const remove=ok(await invoke(tool,{...add,action:'remove'}));
+  assert.deepEqual(remove.draft.markers,['radioactive']);
+  ok(await decide(remove,'reject'));
+  assert.deepEqual((await read()).productMarkers,['fragile','radioactive']);
+  const db=new DatabaseSync(join(dir,'agent.sqlite'));
+  try{
+    const saved=db.prepare("SELECT details_json FROM audit_log WHERE action='catalog.handling.update' AND resource_type='lot'").get();
+    assert.equal(JSON.parse(saved.details_json).agentApproval.digest,lot.digest);
+    db.exec("CREATE TRIGGER reject_marker BEFORE INSERT ON audit_log WHEN NEW.action='catalog.handling.update' BEGIN SELECT RAISE(ABORT,'audit unavailable'); END;");
+    const blocked=ok(await invoke(tool,{...add,action:'remove'}));
+    assert.equal((await decide(blocked)).statusCode,500);
+    assert.deepEqual((await read()).productMarkers,['fragile','radioactive']);
+    db.exec('DROP TRIGGER reject_marker');
+    const approved=ok(await invoke(tool,{...add,action:'remove'}));
+    assert.equal(ok(await decide(approved)).receipt.version,4);
+    const remaining=await read();
+    assert.deepEqual(remaining.productMarkers,['radioactive']);
+    assert.deepEqual(remaining.markedLots,[{lotCode,markers:['corrosive']}]);
+  }finally{db.close();}
+});
+
 test('agent catalog filters tools by warehouse grants and strictly validates inputs without a model',async t=>{
   const {agent,account,invoke,get,send}=await fixture(t);
   const adminTools=ok(await get('agent/tools'));
   assert.equal(adminTools.version,1);
-  assert.equal(adminTools.tools.length,7);
+  assert.equal(adminTools.tools.length,8);
   for(const tool of adminTools.tools){
     assert.equal(tool.version,1);
     assert.equal(tool.inputSchema.additionalProperties,false);

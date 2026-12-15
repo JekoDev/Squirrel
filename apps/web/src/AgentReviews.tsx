@@ -1,12 +1,15 @@
 import {useEffect,useState} from 'react';
 import {get,post} from './api.ts';
 import type {Locale} from './i18n.ts';
+import {Markers} from './Handling.tsx';
+import type {HandlingCode} from '../../../packages/domain/src/handling.ts';
 
 type Fields=Record<string,string|string[]|null>;
 type Review={
   requestId:string; digest:string; expiresAt:string; canDecide:boolean;
   status:'awaiting_confirmation'|'processing'|'completed'|'rejected'|'failed';
   draft:{sku:string} & (
+    {kind:'catalog.handling';productName:string;lotCode?:string;current:HandlingCode[];markers:HandlingCode[]} |
     {kind:'catalog.product_update';changes:Fields;current:Fields} |
     {kind:'catalog.internal_barcode';productName:string;internalBarcode:string} |
     {kind:'catalog.product_create';name:string;category:string;uom:string;trackingMode:string;tags?:string[];
@@ -66,13 +69,21 @@ export function AgentReviews({locale,onAction}:Props){
           const after:Fields=draft.kind==='catalog.product_update'?draft.changes:draft.kind==='catalog.internal_barcode'?
             {internalBarcode:draft.internalBarcode}:Object.fromEntries(Object.entries(draft).filter(([key])=>Object.hasOwn(names,key)));
           return <article key={item.requestId}>
-            <strong>{draft.kind==='catalog.product_create'?t('Create product','Artikel anlegen'):
+            <strong>{draft.kind==='catalog.handling'?t('Change handling markers','Kennzeichnungen ändern'):
+              draft.kind==='catalog.product_create'?t('Create product','Artikel anlegen'):
               draft.kind==='catalog.internal_barcode'?t('Assign barcode','Barcode zuweisen'):t('Change product','Artikel ändern')} · {draft.sku}</strong>
             <p>{t('Expires in','Gültig für')} {Math.ceil((Date.parse(item.expiresAt)-now)/1000)} s · {item.requestId.slice(0,8)}</p>
-            <dl>{Object.entries(after).map(([field,value])=><div key={field}>
+            {draft.kind==='catalog.handling'?<>
+              <p><bdi>{draft.productName}</bdi> · <strong>{draft.lotCode===undefined?t('Entire product','Gesamter Artikel'):
+                <>{t('Lot','Charge')} <bdi>{draft.lotCode}</bdi></>}</strong></p>
+              <dl>{[draft.current,draft.markers].map((codes,i)=><div key={i}>
+                <dt>{i?t('After approval','Nach Freigabe'):t('At proposal','Beim Entwurf')}</dt>
+                <dd>{codes.length?<Markers markers={codes} locale={locale}/>:t('None recorded','Keine hinterlegt')}</dd>
+              </div>)}</dl>
+            </>:<dl>{Object.entries(after).map(([field,value])=><div key={field}>
               <dt>{names[field]}</dt>
               <dd>{draft.kind==='catalog.product_update'&&<><bdi>{display(before[field])}</bdi> → </>}<bdi>{display(value)}</bdi></dd>
-            </div>)}</dl>
+            </div>)}</dl>}
             {item.canDecide?<div className="agent-decisions">
               <button disabled={saving} className="button button-secondary" onClick={()=>void decide(item,'reject')}>{t('Reject','Ablehnen')}</button>
               <button disabled={saving} className="button button-primary" onClick={()=>void decide(item,'approve')}>{t('Approve and save','Freigeben und speichern')}</button>

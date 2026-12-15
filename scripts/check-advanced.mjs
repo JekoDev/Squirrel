@@ -138,6 +138,32 @@ async function check(mobile){
       const result=await client.request.get(origin+'/api/v1/agent/reviews');
       assert.equal((await result.json())[0].status,'completed');
       assert.ok((await (await ctx.request.get(origin+'/api/v1/catalog')).json()).products.some(p=>p.sku==='CHECK-AGENT'));
+      const readInventory=async()=> (await (await ctx.request.get(origin+'/api/v1/inventory')).json())
+        .find(row=>row.sku==='MOSS-001'&&row.lots.length);
+      const lotCode=(await readInventory()).lots[0].lotCode;
+      for(const target of ['product','lot']){
+        const args={target,sku:'MOSS-001',action:'add',marker:target==='lot'?'corrosive':'fragile',
+          ...(target==='lot'?{lotCode}:{})};
+        const proposed=await client.request.post(origin+'/api/v1/agent/invoke',{headers,data:{
+          version:1,tool:'product.propose_handling',arguments:args}});
+        assert.ok(proposed.ok(),await proposed.text());
+        await activate(reviews.getByRole('button',{name:mobile?'Aktualisieren':'Refresh',exact:true}));
+        const item=reviews.locator('article').filter({hasText:'MOSS-001'});
+        await item.waitFor();
+        const text=await item.innerText();
+        assert.ok(text.includes(target==='lot'?lotCode:mobile?'Gesamter Artikel':'Entire product'));
+        assert.match(text,mobile?/Keine hinterlegt/:/None recorded/);
+        assert.equal(await item.locator('.handling-tag').innerText(),target==='lot'?
+          (mobile?'Ätzend':'Corrosive'):(mobile?'Zerbrechlich':'Fragile'));
+        assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+        const decision=page.waitForResponse(r=>r.url().endsWith('/agent/decide'));
+        await activate(item.locator('.agent-decisions .button-primary'));
+        assert.equal((await decision).status(),200);
+        await item.waitFor({state:'detached'});
+        const saved=await readInventory();
+        assert.deepEqual(saved.markers,['fragile']);
+        assert.deepEqual(saved.lots[0].markers,target==='lot'?['corrosive']:[]);
+      }
     } finally {await client.close();}
     assert.deepEqual(errors,[]);
     console.log('Passed',mobile?'German touch':'English keyboard','create, validation, collapse, save, independent drafts and reload');

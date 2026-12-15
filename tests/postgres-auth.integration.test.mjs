@@ -2086,6 +2086,13 @@ async function verifyAgentApprovals({admin,lead,agent,ownerPool,actorId}){
     const barcode=ok(await propose('product.propose_internal_barcode',{sku}));
     assert.equal(ok(await decide(barcode)).receipt.version,2);
     assert.equal((await decide(edit)).statusCode,409);
+    const marker={sku,target:'product',marker:'fragile',action:'add'};
+    assert.equal((await propose('product.propose_handling',marker,lead)).statusCode,403);
+    const handling=ok(await propose('product.propose_handling',marker));
+    const concurrent=ok(await propose('product.propose_handling',{...marker,marker:'corrosive'}));
+    assert.equal(ok(await decide(handling)).receipt.version,2);
+    assert.equal((await decide(concurrent)).statusCode,409);
+    assert.deepEqual(ok(await propose('inventory.handling',{mode:'sku',query:sku})).result.productMarkers,['fragile']);
     const revoked=ok(await propose('product.propose_update',{sku,name:'Revoked'}));
     ok(await post('auth/logout',{},agent));
     assert.equal((await decide(revoked)).statusCode,409);
@@ -2095,8 +2102,8 @@ async function verifyAgentApprovals({admin,lead,agent,ownerPool,actorId}){
     const audit=await ownerPool.query(`SELECT details_json::jsonb->'agentApproval' AS approval
       FROM public.audit_log WHERE tenant_id='api-test' AND actor_id=$1
       AND details_json::jsonb->'agentApproval' IS NOT NULL`,[actorId]);
-    assert.equal(audit.rows.length,2);
-    for(const approved of [draft,barcode]){
+    assert.equal(audit.rows.length,3);
+    for(const approved of [draft,barcode,handling]){
       const event=audit.rows.find(row=>row.approval.requestId===approved.requestId);
       assert.equal(event.approval.digest,approved.digest);
       assert.equal(event.approval.tool,approved.tool);

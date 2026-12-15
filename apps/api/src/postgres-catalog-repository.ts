@@ -450,7 +450,8 @@ export class PostgresCatalogRepository implements CatalogRepository {
       if (changed) {
         await client.query(`UPDATE public.${target} SET handling_flags=$${args.length+1},handling_version=handling_version+1
           WHERE ${predicate}`,[...args,flags]);
-        await this.audit(client,context,'catalog.handling.update',target==='lots'?'lot':'product',id,{productId,before,after});
+        await this.audit(client,context,'catalog.handling.update',target==='lots'?'lot':'product',id,
+          {productId,before,after,...(context.agentApproval&&{agentApproval:context.agentApproval})});
       }
       return after;
     });
