@@ -100,7 +100,7 @@ Squirrel is free to use. If it saves you a few trips across the warehouse, you c
 
 ## Server setup
 
-**Du hast einen eigenen Server?** Der Server-Assistent ist eine Vorschau für einen neuen, privaten Testserver. Der vollständige Docker-Lauf steht noch aus. Wenn du nur Squirrel kennenlernen möchtest, genügt der [Windows-Schnellstart](#schnellstart).
+**Du hast einen eigenen Server?** Der Server-Assistent richtet Squirrel auf einem neuen, privaten Testserver ein. Für einen ersten Blick genügt der [Windows-Schnellstart](#schnellstart). Verwende auch auf dem Testserver nur Beispieldaten.
 
 1. Lass auf dem Server **Docker mit Compose v2** und **Node.js ab 24.13** bereitstellen. Lade den entpackten Projektordner in einen privaten Ordner außerhalb des öffentlich zugänglichen Webverzeichnisses. Verwende eine frische Kopie ohne lokale Daten und Zugangsdaten.
 2. Öffne in diesem Ordner ein privates Terminal und gib `node scripts/setup-server.mjs` ein. Der Assistent erzeugt getrennte Zugangsschlüssel und richtet PostgreSQL, Squirrel und den Hintergrunddienst ein. Die private Datei `.env.squirrel-wizard` gehört zur Installation. Sichere sie getrennt von der Datenbank.

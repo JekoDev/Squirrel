@@ -4,6 +4,10 @@ This checklist tracks the production release review. Publishing a development pr
 
 ### Source preview review · 2026-12-15
 
+The [hosted CI run for 8a2963e](https://github.com/JekoDev/Squirrel/actions/runs/49430478165) passed all 456 tests without skips, the production build and both Compose checks. The [next run](https://github.com/JekoDev/Squirrel/actions/runs/49431390695) also exercised first-admin setup and bootstrap code removal using the actual server wizard on a disposable Linux host. GitHub private vulnerability reporting, secret scanning and push protection were enabled when checked. The default workflow token has read permissions and cannot approve pull requests.
+
+The [CodeQL run for 48e81e4](https://github.com/JekoDev/Squirrel/actions/runs/49431390613) reported 24 findings across application code, tools and tests. Review and disposition remain open. No production release is approved by these checks.
+
 The local application build passed TypeScript and Vite. The SQLite and PostgreSQL test run passed 442 of 446 tests with four skips. Both Chrome scenarios and the directory junction check passed separately. The Windows file symlink test remained unavailable. The scanner used simulated frames. Authentication checks covered session, permission and CSRF enforcement, including denial of unmapped routes. Offline replay tests covered stale generations. The sample environment binds to loopback with remote AI disabled and credentials blank.
 
 Both production and full pnpm audits reported no known advisories. Registry names, versions and integrity metadata matched 210 lock entries. This does not detect all malicious packages. The web build emits license notices. ZXing declares MIT in metadata and ships Apache license text. Review this before redistributing binaries.

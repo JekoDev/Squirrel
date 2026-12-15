@@ -1,7 +1,8 @@
 import {createServer} from 'node:http';
 import {createHash,randomBytes} from 'node:crypto';
 import {DatabaseSync} from 'node:sqlite';
-import {existsSync,realpathSync,statSync,writeFileSync,readFileSync} from 'node:fs';
+import {realpathSync,statSync,writeFileSync} from 'node:fs';
+import {readPrivateFile} from './read-private-file.mjs';
 import {join,isAbsolute,resolve,dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createRequire} from 'node:module';
@@ -21,6 +22,15 @@ const identity=`SELECT t.name,t.reset_generation,s.reset_grant_hash,s.expires_at
 const pgIdentity=identity.replace('s.tenant_id=?','s.tenant_id=$1').replace('s.user_id=?','s.user_id=$2').replace('s.id=?','s.id=$3');
 const inputs=m=>[m.tenantId,m.id,m.sessionId];
 const invalid=()=>{throw Error('INVALID');};
+function readReceipt(path,optional=false) {
+  let text;
+  try { text=readPrivateFile(path,4096,'Invalid maintenance receipt'); }
+  catch(error) {
+    if(optional && error.code==='ENOENT') return undefined;
+    throw error;
+  }
+  return JSON.parse(text);
+}
 
 function grant(m,row) {
   const expiry=Number(m.proof.split('.')[2]);
@@ -47,8 +57,8 @@ export async function prepareWorkspace({db,source,probe,dir},m) {
     const snapshot=db?await sqliteResetPreview(db,tenant):await postgresResetPreviewInTransaction(client,tenant);
     if(preparationScope(actor,row.reset_generation,row.name,snapshot)!==m.proof.split('.')[1]) throw Error('STALE');
   };
-  if(existsSync(manifest)) {
-    const saved=JSON.parse(readFileSync(manifest,'utf8'));
+  const saved=readReceipt(manifest,true);
+  if(saved!==undefined) {
     if(saved.tenantId!==tenant || saved.operationId!==operationId || saved.expiresAt!==new Date(expiry).toISOString()) invalid();
     if(db) probeWorkspace(file,tenant,saved.digest);
     else await probePostgresWorkspace(probe,tenant,file,saved.digest);
@@ -77,7 +87,7 @@ export async function commitWorkspace({db,operator,probe,dir,codeDir},m){
   const {tenantId}=m;
   const {operationId,digest}=c;
   const file=join(dir,operationId+'.sqbak');
-  const saved=JSON.parse(readFileSync(join(dir,operationId+'.json'),'utf8'));
+  const saved=readReceipt(join(dir,operationId+'.json'));
   if(saved.operationId!==operationId || saved.digest!==digest || saved.tenantId!==tenantId ||
     Date.parse(saved.expiresAt)!==Number(m.proof.split('.')[2])) invalid();
   const result=generation=>({tenantId,operationId,digest,generation,completed:true});

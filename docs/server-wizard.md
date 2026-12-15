@@ -1,6 +1,8 @@
 # Squirrel auf einem privaten Testserver
 
-Der Assistent richtet eine eigene PostgreSQL-Installation mit dem Compose-Projektnamen `squirrel-wizard` ein. Er benötigt Node.js ab 24.13 und Docker mit Compose v2 mit Unterstützung für `up --wait`. Nutze einen vertrauenswürdigen Docker-Host, einen privaten Ordner und ein Terminal ohne Sitzungsaufzeichnung. Verwende ausschließlich Beispieldaten. Ein echter Docker-Abnahmelauf steht aus.
+Der Assistent richtet eine eigene PostgreSQL-Installation mit dem Compose-Projektnamen `squirrel-wizard` ein. Er benötigt Node.js ab 24.13 und Docker mit Compose v2 mit Unterstützung für `up --wait`. Nutze einen vertrauenswürdigen Docker-Host, einen privaten Ordner und ein Terminal ohne Sitzungsaufzeichnung. Verwende ausschließlich Beispieldaten.
+
+Der [Docker-Test auf GitHub](https://github.com/JekoDev/Squirrel/actions/runs/49431390695) hat die Einrichtung auf einem frischen Linux-System geprüft. Der [Test](../scripts/test-server-wizard-compose.mjs) legt das erste Konto über die API an, führt den Assistenten erneut aus und prüft, dass die Anmeldung funktioniert und der alte Einrichtungscode abgewiesen wird. Der SSH-Zugang und die HTTPS-Konfiguration hängen von deinem Server ab.
 
 ## Zugang von deinem PC
 

@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile,stat} from 'node:fs/promises';
+import {readProjectFile} from '../scripts/read-private-file.mjs';
 
 // The small MP4s exported for this README use standard 32-bit box lengths.
 function movieBox(bytes, name) {
@@ -40,10 +41,16 @@ test('README links resolve and walkthroughs have screenshots, text and local vid
     if(video) assert.match(link,/^https:\/\/leafy-paw\.com\/squirrel\/[a-z-]+\.mp4$/);
     const target=new URL(video ? 'docs/recordings/'+link.slice(mediaBase.length) : link,base);
     if (target.protocol!=='file:') continue;
-    const info=await stat(target);
-    assert.ok(link.endsWith('/') ? info.isDirectory() : info.isFile() && info.size>0,link);
+    assert.ok(target.href.startsWith(new URL('./',base).href),link);
+    if (!video && !link.endsWith('.png')) {
+      const info=await stat(target);
+      assert.ok(link.endsWith('/') ? info.isDirectory() : info.isFile() && info.size>0,link);
+      continue;
+    }
+    if(!video) assert.match(link,/^docs\/screenshots\/[a-z0-9-]+\.png$/);
+    const file=readProjectFile(target,16*1024*1024);
+    assert.ok(file && file.length>=12,link);
     if (video) {
-      const file=await readFile(target);
       assert.equal(file.toString('ascii',4,8),'ftyp');
       assert.ok(movieBox(file,'mdat').length>0,link);
       assert.ok(md.includes('.png)]('+link+')'),link);
@@ -52,9 +59,7 @@ test('README links resolve and walkthroughs have screenshots, text and local vid
       assert.ok(label,link);
       assert.equal(Number(label[1]),Math.round(movieSeconds(file)),link);
       videos.push(link);
-    }
-    if (link.endsWith('.png')) {
-      const file=await readFile(target);
+    } else {
       assert.equal(file.readUInt32BE(),0x89504e47);
       assert.equal(file.toString('ascii',file.length-8,file.length-4),'IEND');
     }

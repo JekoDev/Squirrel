@@ -155,6 +155,13 @@ test('separate SQLite service verifies a live administrator and issues a repeata
   assert.equal((await request('commit',final,other)).statusCode,409);
   assert.equal((await request('commit',final,{cookie:owner.cookie})).statusCode,403);
   assert.equal((await request('commit',final,session(foreign))).statusCode,400);
+  const receiptPath=join(dir,final.operationId+'.json');
+  const intactReceipt=await readFile(receiptPath,'utf8');
+  await writeFile(receiptPath,intactReceipt.padEnd(4097));
+  assert.equal((await request('prepare',{proof:final.proof})).statusCode,503);
+  assert.equal((await request('commit',final)).statusCode,503);
+  assert.equal(db.prepare('SELECT count(*) n FROM orders').get().n,1);
+  await writeFile(receiptPath,intactReceipt);
   const archivePath=join(dir,final.operationId+'.sqbak');
   const intact=await readFile(archivePath);
   const damaged=Buffer.from(intact);
