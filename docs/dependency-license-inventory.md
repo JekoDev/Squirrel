@@ -106,7 +106,7 @@ Regenerate with python scripts/dependency-license-inventory.py --registry. This 
 | `@types/react-dom@19.3.0` | `@types/react-dom` | `19.3.0` | "MIT" | `https://registry.npmjs.org/@types%2freact-dom/19.3.0` |
 | `@types/react@19.3.3` | `@types/react` | `19.3.3` | "MIT" | `https://registry.npmjs.org/@types%2freact/19.3.3` |
 | `@vitejs/plugin-react@5.2.0` | `@vitejs/plugin-react` | `5.2.0` | "MIT" | `https://registry.npmjs.org/@vitejs%2fplugin-react/5.2.0` |
-| `@zxing/library@0.21.3` | `@zxing/library` | `0.21.3` | "MIT" | `https://registry.npmjs.org/@zxing%2flibrary/0.21.3` |
+| `@zxing/library@0.23.0` | `@zxing/library` | `0.23.0` | "Apache-2.0" | `https://registry.npmjs.org/@zxing%2flibrary/0.23.0` |
 | `@zxing/text-encoding@0.9.0` | `@zxing/text-encoding` | `0.9.0` | "(Unlicense OR Apache-2.0)" | `https://registry.npmjs.org/@zxing%2ftext-encoding/0.9.0` |
 | `abstract-logging@2.0.1` | `abstract-logging` | `2.0.1` | "MIT" | `https://registry.npmjs.org/abstract-logging/2.0.1` |
 | `ajv-formats@3.0.1` | `ajv-formats` | `3.0.1` | "MIT" | `https://registry.npmjs.org/ajv-formats/3.0.1` |

@@ -16,7 +16,7 @@ function packageInfo(name){
     const file=resolve(folder,'package.json');
     if(!existsSync(file))continue;
     const manifest=JSON.parse(text(file));
-    if(manifest.name===name)return {version:manifest.version,license:text(resolve(folder,'LICENSE'))};
+    if(manifest.name===name)return {version:manifest.version,declared:manifest.license,license:text(resolve(folder,'LICENSE'))};
   }
   throw new Error('Missing package manifest for '+name);
 }
@@ -30,9 +30,15 @@ for(const [dir,expected] of [
   const notices=text(dir+'/THIRD-PARTY-NOTICES.txt').split(/^## /m).slice(1);
   assert.equal(notices.length,expected.length,'Review bundled dependencies in '+dir);
   for(const name of expected){
-    const {version,license}=packageInfo(name);
+    const {version,declared,license}=packageInfo(name);
     const section=notices.find(part=>part.startsWith(name+' - '+version+' '));
     assert.ok(section,'Missing '+name+' '+version+' in '+dir);
+    if(name==='@zxing/library'){
+      assert.equal(declared,'Apache-2.0');
+      assert.equal(section.split('\n')[0],name+' - '+version+' (Apache-2.0)');
+      assert.match(license,/^Apache License\s+Version 2\.0/);
+      assert.match(license,/jai-imageio/);
+    }
     assert.ok(license.length>200&&section.slice(section.indexOf('\n')).trim()===license,
       'License differs from installed '+name+' in '+dir);
   }
