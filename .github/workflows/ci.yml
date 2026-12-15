@@ -200,6 +200,9 @@ jobs:
           status=$(web --output /dev/null --write-out '%{http_code}' https://squirrel.localhost/api/v1/inventory)
           echo "Anonymous inventory HTTP status $status"
           test "$status" = 401
+          echo 'Checking agent handover on the disposable runner'
+          echo '127.0.0.1 squirrel.localhost' | sudo tee -a /etc/hosts >/dev/null
+          NODE_EXTRA_CA_CERTS="$RUNNER_TEMP/squirrel-ca.crt" node scripts/setup-server.mjs --check-online squirrel.localhost
 
       - name: Verify PostgreSQL Compose startup, restart and restore
         env:

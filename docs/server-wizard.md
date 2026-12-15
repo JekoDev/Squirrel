@@ -35,7 +35,15 @@ node scripts/setup-server.mjs --online lager.example.org
 
 Der Assistent prüft die private Einrichtung, speichert den Namen in `.env.squirrel-online` und startet [Caddy](https://caddyserver.com/docs/automatic-https) mit einem eigenen Zertifikatsvolume. Die API hat im Online-Modus keinen veröffentlichten Host-Port. Der [Proxy](../deploy/Caddyfile) erreicht sie über das eigene Docker-Netz. Nur der konfigurierte Proxy wird als direkter Vermittler akzeptiert.
 
-4. Prüfe von einem anderen Anschluss aus den HTTP-Wechsel auf HTTPS, ein gültiges Zertifikat für die gewählte Domain und die Anmeldeseite. Kontrolliere mit den folgenden Befehlen, dass die API eingerichtet ist und anonyme Besucher keine Bestände lesen können. Erwarte `bootstrapRequired: false` und HTTP 401. Verwende keine Option zum Überspringen der Zertifikatsprüfung.
+4. Öffne auf deinem PC außerhalb des Servernetzes den Projektordner und prüfe die Adresse. Dafür brauchst du Node.js ab 24.13. Die privaten Konfigurationsdateien bleiben auf dem Server.
+
+```sh
+node scripts/setup-server.mjs --check-online lager.example.org
+```
+
+Der Test prüft die Weiterleitung auf HTTPS, das Zertifikat, die Weboberfläche, PostgreSQL, den abgeschlossenen Einrichtungsdialog und die Bestandssperre für Besucher. Bei Fehlern nennt er den betroffenen Schritt und endet mit Code 1. Ein erfolgreicher Test auf dem Server selbst belegt nur den Zugriff von dort. Prüfe die An- und Abmeldung zusätzlich im Browser.
+
+Für eine manuelle Kontrolle der Weiterleitung und der API helfen diese Befehle. Erwarte `bootstrapRequired: false` und HTTP 401. Verwende keine Option zum Überspringen der Zertifikatsprüfung.
 
 ```sh
 curl -I http://lager.example.org/

@@ -41,6 +41,8 @@ Teste, was funktioniert, öffne Squirrel und zeig mir an einem Beispiel,
 wie ich damit arbeite und wie ich es morgen wieder starte.
 ```
 
+Für den [Online-Zugang](docs/server-wizard.md#online-zugang) richtet der Agent zuerst dein Admin-Konto mit dir privat ein. Dann verbindet er deine Domain per HTTPS und prüft von deinem Rechner aus, ob Squirrel erreichbar ist und Besucher ohne Anmeldung keinen Bestand sehen. Du brauchst dafür einen Server und Zugriff auf deine Domain.
+
 Der Agent kann mit dem Browser starten und später die Windows-App oder die Android-Apps ergänzen. Gemma ist freiwillig. Für die Vorschau reichen Beispieldaten. [Was der Agent prüft](docs/agent-setup.md)
 
 <details>

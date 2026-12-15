@@ -83,10 +83,49 @@ export function setupServer({dir=root,run=docker,show=console.log}={}) {
   return 'ready';
 }
 
-export function setupOnline(domain,{dir=root,run=docker}={}) {
+function validateDomain(domain) {
   const valid=/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
   if(typeof domain!=='string'||domain.length>253||!valid.test(domain))
     throw new Error('Gib nur den DNS-Namen in Kleinbuchstaben an, ohne https:// oder Pfad.');
+}
+
+export async function checkOnline(domain,request=fetch) {
+  validateDomain(domain);
+  if(process.env.NODE_TLS_REJECT_UNAUTHORIZED==='0') throw new Error('Zertifikatsprüfung aktivieren.');
+  const origin='https://'+domain;
+  async function check(url,step,verify) {
+    let response;
+    try {
+      response=await request(url,{redirect:'manual',credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(15000)});
+      if(await verify(response)) return;
+    } catch {
+      throw new Error(step+' fehlgeschlagen. Prüfe DNS, Erreichbarkeit, Zertifikat und Antwortformat.');
+    } finally {
+      if(response?.body && !response.bodyUsed) await response.body.cancel();
+    }
+    throw new Error(step+' fehlgeschlagen (HTTP '+response.status+').');
+  }
+  await check('http://'+domain+'/','Weiterleitung auf HTTPS',r=>
+    [301,302,307,308].includes(r.status)&&r.headers.get('location')===origin+'/');
+  await check(origin+'/','Squirrel-Weboberfläche',async r=>{
+    if(r.status!==200||!r.headers.get('content-type')?.startsWith('text/html')) return false;
+    const html=await r.text();
+    return html.includes('id="root"')&&html.includes('Squirrel');
+  });
+  await check(origin+'/api/v1/health','PostgreSQL-Verbindung',async r=>{
+    const health=await r.json();
+    return r.status===200&&health?.status==='ok'&&health.database==='postgres';
+  });
+  await check(origin+'/api/v1/auth/status','Abschluss der Ersteinrichtung',async r=>{
+    const status=await r.json();
+    return r.status===200&&status?.tenantId==='main'&&status.bootstrapRequired===false&&!status.resetSetupRequired;
+  });
+  await check(origin+'/api/v1/inventory','Sperre für anonymen Bestandszugriff',r=>r.status===401);
+  return origin;
+}
+
+export function setupOnline(domain,{dir=root,run=docker}={}) {
+  validateDomain(domain);
   const text=readPrivateFile(resolve(dir,file),16384,'Private Serverkonfiguration erforderlich.');
   const config=parseEnv(text);
   if(!text.startsWith(marker)||config.SQUIRREL_TENANT_ID!=='main'||config.SQUIRREL_BOOTSTRAP_TOKEN!==undefined||
@@ -112,11 +151,14 @@ export function setupOnline(domain,{dir=root,run=docker}={}) {
 
 if(process.argv[1] && import.meta.url===pathToFileURL(resolve(process.argv[1])).href) {
   try {
-    if(process.argv[2]==='--online' && process.argv.length===4) {
+    if(process.argv[2]==='--check-online' && process.argv.length===4) {
+      const url=await checkOnline(process.argv[3]);
+      console.log(url+' ist von hier erreichbar. HTTPS, Weboberfläche, PostgreSQL, Ersteinrichtung und anonyme Bestandssperre geprüft. Teste jetzt An- und Abmeldung.');
+    } else if(process.argv[2]==='--online' && process.argv.length===4) {
       const url=setupOnline(process.argv[3]);
-      console.log('Dienste gestartet. Prüfe Zertifikat, Anmeldung und Abmeldung unter '+url);
+      console.log('Dienste gestartet unter '+url+'. Prüfe von einem anderen Anschluss aus mit node scripts/setup-server.mjs --check-online '+process.argv[3]);
     } else {
-      if(process.argv.length!==2) throw new Error('Verwendung: node scripts/setup-server.mjs [--online domain]');
+      if(process.argv.length!==2) throw new Error('Verwendung: node scripts/setup-server.mjs [--online domain | --check-online domain]');
       if(!process.stdout.isTTY) throw new Error('Starte den Assistenten in einem privaten Terminal ohne Ausgabeumleitung.');
       setupServer();
     }

@@ -4,7 +4,44 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'n
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { parseEnv } from 'node:util';
-import { setupServer,setupOnline } from '../scripts/setup-server.mjs';
+import { setupServer,setupOnline,checkOnline } from '../scripts/setup-server.mjs';
+
+test('external wizard check uses only anonymous requests and rejects incomplete deployments',async ()=>{
+  const domain='stock.example.org',origin='https://'+domain;
+  const replies=[
+    ['http://'+domain+'/',()=>Response.redirect(origin+'/',308)],
+    [origin+'/',()=>new Response('<title>Squirrel</title><div id="root"></div>',{headers:{'content-type':'text/html'}})],
+    [origin+'/api/v1/health',()=>Response.json({status:'ok',database:'postgres'})],
+    [origin+'/api/v1/auth/status',()=>Response.json({tenantId:'main',bootstrapRequired:false})],
+    [origin+'/api/v1/inventory',()=>new Response(null,{status:401})],
+  ];
+  let count=0;
+  const run=(index,override)=>{
+    count=0;
+    return checkOnline(domain,(url,options)=>{
+      const current=count++;
+      assert.equal(url,replies[current][0]);
+      assert.equal(options.credentials,'omit');
+      assert.equal(options.redirect,'manual');
+      assert.equal(options.method,undefined);
+      return current===index?override():replies[current][1]();
+    });
+  };
+  assert.equal(await run(),origin);
+  assert.equal(count,5);
+  for(const [index,override,message] of [
+    [0,()=>Response.redirect('https://elsewhere.example.org/'),/Weiterleitung/],
+    [1,()=>new Response('unrelated'),/Weboberfläche/],
+    [2,()=>Response.json({status:'error',database:'postgres'}),/PostgreSQL/],
+    [3,()=>Response.json({tenantId:'main',bootstrapRequired:true}),/Ersteinrichtung/],
+    [3,()=>Response.json({tenantId:'main',bootstrapRequired:false,resetSetupRequired:true}),/Ersteinrichtung/],
+    [3,()=>new Response('private response'),/Antwortformat/],
+    [4,()=>new Response('private response'),/Bestandszugriff/],
+  ]){
+    await assert.rejects(run(index,override),error=>message.test(error.message)&&!error.message.includes('private response'));
+    assert.equal(count,index+1);
+  }
+});
 
 function fixture(t) {
   const dir=mkdtempSync(join(tmpdir(),'squirrel-wizard-'));

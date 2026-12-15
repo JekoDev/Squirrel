@@ -42,6 +42,8 @@ Frage nacheinander „Hast du schon einen Server?“, „Welche Internetadresse 
 
 Richte zuerst den privaten Server und das erste Konto wie unten beschrieben ein. Folge anschließend dem [Online-Ablauf](server-wizard.md#online-zugang). Übernimm die genehmigten DNS- und Firewall-Einstellungen, richte HTTPS ein und prüfe die Adresse von außen. Bei einem vorhandenen Webserver nutze die Anleitung für einen bestehenden Proxy. Bestehende Websites müssen erreichbar bleiben. Gib die geprüfte HTTPS-Adresse an die Apps weiter. Stelle bei einem Hindernis klar, ob nur der private Zugriff funktioniert.
 
+Prüfe vom Rechner der Person oder einem anderen autorisierten Anschluss außerhalb des Servernetzes mit `node scripts/setup-server.mjs --check-online lager.example.org`. Ersetze den Beispielnamen durch die vereinbarte Domain. Der Test benötigt nur Node.js und die Projektdateien. Kopiere dafür keine Servergeheimnisse. Bei Fehlern behebe die gemeldete Ursache und wiederhole den Test. Lass die Person sich anschließend im Browser über die öffentliche Adresse anmelden, die Lagerübersicht öffnen und sich abmelden. Übergib die Adresse erst nach erfolgreichem Test als einsatzbereit.
+
 ## Erster Start
 
 Prüfe am API-Ursprung `GET /api/v1/health` und `GET /api/v1/auth/status`. Erwarte einen gesunden Dienst und prüfe, ob die Ersteinrichtung erforderlich ist. Öffne den Assistenten, belasse **Erweitert** zunächst geschlossen und wähle die vereinbarten Beispieldaten. Lass die Person ihre Zugangsdaten direkt im Fenster eingeben. Pausiere während der Eingabe Bildschirmaufnahmen und Protokollierung. Prüfe anschließend die Lagerübersicht. Bei einem frischen Beispiellager sind vier Artikel mit zusammen 123 Einheiten vorhanden. Bei leerem Start muss der Bestand leer sein.
