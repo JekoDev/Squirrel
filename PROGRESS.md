@@ -1,5 +1,9 @@
 # Squirrel progress
 
+## 2026-12-15 · R21 and R25 Android emulator checks
+
+Both [rebuilt APKs](apps/android/README.md#release-gate-r25) now return to server selection after certificate errors. The test on Android 17 used separate preview installs. A physical phone, a trusted HTTPS test tenant and release signing are still needed. The earlier hashes below identify previous builds.
+
 ## 2026-12-15 · R23 order workflows
 
 The editor offers sales and purchase order creation as triggers. Select a warehouse and enter a fixed recipient before enabling a workflow. The sample warehouse is WH-MAIN. Changing the trigger preserves existing steps.

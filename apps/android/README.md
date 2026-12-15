@@ -24,6 +24,13 @@ The build runs the Java origin tests, checks the package and signature, then wri
 
 ## Release gate R25
 
+The 2026-12-15 preview check used a clean Android 17 emulator (API 37, WebView 145.0.7632.218). Both APKs installed separately. A temporary HTTPS server presented a self-signed certificate for its loopback address. Both WebViews refused the handshake and returned to server selection with an error message. The main app showed English and the scanner showed German. The scanner remembered its address after reopening. The test service received no HTTP request. This check covers the error path only.
+
+| Tested preview | SHA-256 |
+| --- | --- |
+| Squirrel | `0385570618466eb7291dafa18a4dc6ff4e883d6bc7a5402bb7576c44df91a158` |
+| Scanner | `7fc52ba47c1fdfa88b73abae40c4a353b6e64b8c34ec8eb343c2a42cb8942925` |
+
 Use a protected runner with the long-lived release keystore outside this checkout. Inject `SQUIRREL_ANDROID_KEYSTORE`, `SQUIRREL_ANDROID_ALIAS`, `SQUIRREL_ANDROID_STORE_PASSWORD`, `SQUIRREL_ANDROID_KEY_PASSWORD` and an independently recorded `SQUIRREL_ANDROID_CERT_SHA256` through the secret store. Run `python apps/android/build.py --release`. A missing value or unexpected signer fails the build. Only distribute artifacts from a successful clean build. Publish the verified fingerprint and checksum beside the APK.
 
 Before release, test the signed build on Android devices against a test tenant. Record OS, WebView version, build digest and results for installation, upgrade with the same signer and a higher version code, rejected invalid certificates, origin changes, DE/EN login, camera approval and denial, manual entry, offline queue and reconnect, expiry, logout and return via Back. Check persistent data after restart. R21 covers the separate scanner.

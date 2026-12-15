@@ -5,6 +5,7 @@ import android.content.*;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.net.Uri;
+import android.net.http.SslError;
 import android.os.*;
 import android.view.*;
 import android.webkit.*;
@@ -127,6 +128,10 @@ public final class MainActivity extends Activity {
             }
             public void onReceivedError(WebView v,WebResourceRequest r,WebResourceError e) {
                 if (r.isForMainFrame()) v.post(() -> { if (browser == v) choose(true); });
+            }
+            @Override public void onReceivedSslError(WebView v,SslErrorHandler handler,SslError error) {
+                handler.cancel();
+                v.post(() -> { if (browser == v) choose(true); });
             }
         });
         browser.setWebChromeClient(new WebChromeClient() {
