@@ -152,6 +152,8 @@ const routePermissions: Record<string, string> = {
   'POST /api/v1/orders/:orderId/packages/:packageId/void': 'orders.ship',
   'POST /api/v1/orders/:orderId/ship': 'orders.ship',
   'GET /api/v1/users': 'users.read',
+  'GET /api/v1/admin/qr-login': 'users.manage',
+  'PUT /api/v1/admin/qr-login': 'users.manage',
   'GET /api/v1/admin/tenants/provisioning': 'tenants.manage',
   'GET /api/v1/admin/workspace/reset-preview': 'workspace.reset',
   'POST /api/v1/admin/workspace/reset-authorize': 'workspace.reset',
@@ -510,6 +512,8 @@ export function registerAuth(
     return {
       tenantId: selectedTenantId,
       bootstrapRequired,
+      ...(!bootstrapRequired && !await repository.transaction(selectedTenantId,async tx=>(await tx.qrPolicy()).enabled)
+        ? {qrLoginEnabled:false} : {}),
       ...(sampleDataDefault === null ? {} : { sampleDataDefault }),
       bootstrapTokenRequired:bootstrapTokenRequired || resetSetupRequired,
       ...(resetSetupRequired?{resetSetupRequired:true}:{}),
@@ -645,6 +649,33 @@ export function registerAuth(
   });
 
   const qr = new QrLogins();
+  app.get('/api/v1/admin/qr-login', async request =>
+    repository.transaction(principalFor(request).tenantId,tx=>tx.qrPolicy()));
+  app.put<{Body:{enabled:boolean;revision:string}}>('/api/v1/admin/qr-login',{
+    schema:{body:{type:'object',additionalProperties:false,required:['enabled','revision'],properties:{
+      enabled:{type:'boolean'},revision:{type:'string',minLength:1,maxLength:36},
+    }}},
+  },async request=>{
+    const actor=principalFor(request);
+    return repository.transaction(actor.tenantId,async tx=>{
+      const current=await tx.qrPolicy(true);
+      const admin=await tx.findUserById(actor.id);
+      if(!admin?.active || admin.role!=='admin')throw new DomainError('FORBIDDEN','Administrator access required.',403);
+      if(current.revision!==request.body.revision)throw new DomainError('QR_POLICY_CHANGED','Reload the QR sign-in settings.',409);
+      const {enabled}=request.body;
+      if(current.enabled===enabled)return current;
+      const revision=randomUUID();
+      await tx.saveQrPolicy(enabled,revision);
+      await tx.recordAudit({actorId:actor.id,action:'auth.qr_login_setting',resourceType:'tenant',resourceId:actor.tenantId,
+        details:{before:current.enabled,enabled},occurredAt:new Date().toISOString()});
+      return {enabled,revision};
+    });
+  });
+  const pairingRevision=async(tx:AuthTransaction,lock=false)=>{
+    const policy=await tx.qrPolicy(lock);
+    if(!policy.enabled)return qrUnavailable();
+    return (await tx.resetGeneration())+':'+policy.revision;
+  };
   const qrId = { type: 'string', pattern: '^[A-Za-z0-9_-]{43}$', maxLength: 43 };
   // Delayed cancellation must never clear a newer pairing in the same browser.
   const qrCookie = (id:string) => 'squirrel_qr_'+createHash('sha256').update(id).digest('hex').slice(0,32);
@@ -653,6 +684,7 @@ export function registerAuth(
     reply.header('Set-Cookie',name+'='+value+'; HttpOnly; SameSite=Strict; Path=/api/v1/auth/qr; Max-Age='+(value?'90':'0')+secure);
   }
   app.post<{Body:{tenantId:string}}>('/api/v1/auth/qr/start', {
+    onRequest:loginRequestLimit(),
     schema: { body: { type:'object', additionalProperties:false, required:['tenantId'],
       properties:{tenantId:{type:'string',pattern:TENANT_ID_PATTERN,maxLength:80}} } },
   }, async (request,reply) => {
@@ -663,22 +695,28 @@ export function registerAuth(
       if(previous.has(match[1]!)||previous.size>=8)return qrUnavailable();
       previous.set(match[1]!,match[2]!);
     }
-    const {secret,...data} = qr.start(request.body.tenantId,request.squirrelClientAddress,
-      clientLabel(request.headers['user-agent']),[...previous.values()]);
+    const workspace=await resolveTenantId(request.body.tenantId);
+    const revision=await repository.transaction(workspace,tx=>pairingRevision(tx));
+    const {secret,...data} = qr.start(workspace,request.squirrelClientAddress,
+      clientLabel(request.headers['user-agent']),[...previous.values()],revision);
     for(const name of previous.keys())setPairingCookie(request,reply,name,'');
     setPairingCookie(request,reply,qrCookie(data.id),secret);
     return data;
   });
   app.post<{Body:{id:string}}>('/api/v1/auth/qr/inspect', {
     schema:{body:{type:'object',additionalProperties:false,required:['id'],properties:{id:qrId}}},
-  }, async request => qr.phone(request.body.id,principalFor(request).tenantId));
+  }, async request => {
+    const workspace=principalFor(request).tenantId;
+    return qr.phone(request.body.id,workspace,await repository.transaction(workspace,tx=>pairingRevision(tx)));
+  });
   app.post<{Body:{id:string;code:string}}>('/api/v1/auth/qr/approve', {
     schema:{body:{type:'object',additionalProperties:false,required:['id','code'],
       properties:{id:qrId,code:{type:'string',pattern:'^[0-9]{6}$',maxLength:6}}}},
   }, async request => {
     const user = principalFor(request);
     qr.approve(request.body.id,user.tenantId,request.body.code,
-      {userId:user.id,sessionId:user.sessionId,username:user.username});
+      {userId:user.id,sessionId:user.sessionId,username:user.username},
+      await repository.transaction(user.tenantId,tx=>pairingRevision(tx)));
     return {status:'approved'};
   });
   app.post<{Body:{id:string;action:'poll'|'cancel'|'finish'}}>('/api/v1/auth/qr/desktop', {
@@ -693,9 +731,14 @@ export function registerAuth(
       return {status:'cancelled'};
     }
     const source = entry.approval;
-    if (action === 'poll') return source ? {status:'approved',username:source.username} : {status:'pending'};
+    if (action === 'poll') {
+      if(await repository.transaction(entry.tenant,tx=>pairingRevision(tx))!==entry.revision)return qrUnavailable();
+      return source ? {status:'approved',username:source.username} : {status:'pending'};
+    }
     if (!source) return qrUnavailable();
     const created = await repository.transaction(entry.tenant,async tx => {
+      // Share the tenant lock with policy changes, even when no settings row exists yet.
+      if(await pairingRevision(tx,true)!==entry.revision)return qrUnavailable();
       const current = await tx.findUserById(source.userId);
       if (!current?.active || current.username !== source.username) return qrUnavailable();
       const sessions = await tx.activeSessions(current.id,new Date().toISOString(),true);

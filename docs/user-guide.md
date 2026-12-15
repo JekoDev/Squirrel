@@ -24,6 +24,16 @@ Regenerate this file after changing the help catalog with `pnpm docs:guide`.
 
 **If access is denied / Bei fehlendem Zugriff:** Ask a catalog manager about agent drafts. Frage die Stammdatenverwaltung nach Agentenentwürfen.
 
+## Enable or disable QR sign-in / QR-Anmeldung aktivieren oder deaktivieren
+
+**Access / Zugriff:** Workspace administrators. Administratoren des Arbeitsbereichs.
+
+**English:** Open Account from your profile and toggle QR sign-in for this workspace. Switching it off invalidates pending codes and approvals. Password sign-in and active sessions stay available.
+
+**Deutsch:** Öffne über dein Profil das Konto und schalte „QR-Anmeldung für diesen Arbeitsbereich“ ein oder aus. Beim Ausschalten verfallen offene Codes und Freigaben. Passwortanmeldung und aktive Sitzungen bleiben erhalten.
+
+**If access is denied / Bei fehlendem Zugriff:** Ask a workspace administrator to change QR sign-in. Bitte einen Administrator, die QR-Anmeldung zu ändern.
+
 ## Sign in on a computer with a QR code / Mit dem Handy am Computer anmelden
 
 **Access / Zugriff:** Accounts signed in on a phone. Personen, die auf dem Handy angemeldet sind.

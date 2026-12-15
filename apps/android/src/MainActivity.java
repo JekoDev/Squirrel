@@ -10,6 +10,8 @@ import android.os.*;
 import android.view.*;
 import android.webkit.*;
 import android.widget.*;
+import androidx.webkit.WebStorageCompat;
+import androidx.webkit.WebViewFeature;
 import java.io.ByteArrayInputStream;
 
 public final class MainActivity extends Activity {
@@ -77,7 +79,8 @@ public final class MainActivity extends Activity {
             ServerOrigin next;
             try { next = ServerOrigin.parse(address.getText().toString()); }
             catch (IllegalArgumentException ex) { address.setError(getString(R.string.invalid)); return; }
-            if (previous.equals(next.url)) open(next);
+            if (prefs.getBoolean("cleanup",false)) change(next);
+            else if (previous.equals(next.url)) open(next);
             else if (previous.isEmpty()) change(next);
             else new AlertDialog.Builder(this).setTitle(R.string.change_title).setMessage(R.string.change_hint)
                 .setNegativeButton(android.R.string.cancel,null)
@@ -93,13 +96,33 @@ public final class MainActivity extends Activity {
         if (switching) return;
         switching = true;
         root.removeAllViews();
-        CookieManager.getInstance().removeAllCookies(removed -> {
-            CookieManager.getInstance().flush();
+        if (prefs.getString("origin","").isEmpty() && !prefs.getBoolean("cleanup",false)) {
+            finishChange(next);
+            return;
+        }
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.DELETE_BROWSING_DATA)) {
             switching = false;
-            if (isFinishing() || isDestroyed()) return;
-            if (prefs.edit().putString("origin",next.url).commit()) open(next);
-            else choose(true);
-        });
+            choose(false);
+            new AlertDialog.Builder(this).setMessage(R.string.update_webview)
+                .setPositiveButton(android.R.string.ok,null).show();
+            return;
+        }
+        // An interrupted switch must finish clearing the old profile before any navigation.
+        if (!prefs.edit().putBoolean("cleanup",true).commit()) {
+            switching = false;
+            choose(true);
+            return;
+        }
+        WebStorageCompat.deleteBrowsingData(WebStorage.getInstance(),() -> finishChange(next));
+    }
+
+    private void finishChange(ServerOrigin next) {
+        CookieManager cookies = CookieManager.getInstance();
+        cookies.flush();
+        switching = false;
+        if (isFinishing() || isDestroyed()) return;
+        if (!cookies.hasCookies() && prefs.edit().putString("origin",next.url).remove("cleanup").commit()) open(next);
+        else choose(true);
     }
 
     private void open(ServerOrigin origin) {

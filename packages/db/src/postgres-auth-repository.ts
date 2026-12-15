@@ -85,6 +85,17 @@ class PostgresAuthTransaction implements AuthTransaction {
     this.auditEvents = new PostgresAuditEventWriter(client, tenantId);
   }
 
+  async qrPolicy(lock=false) {
+    if(lock)await lockTenantAuthChanges(this.client,this.tenantId);
+    const [row]=queryRows(await this.client.query('SELECT enabled,revision FROM public.qr_login_settings WHERE tenant_id=$1',[this.tenantId]));
+    return {enabled:!row || row.enabled===true,revision:String(row?.revision??'initial')};
+  }
+
+  async saveQrPolicy(enabled:boolean,revision:string) {
+    await this.client.query(`INSERT INTO public.qr_login_settings(tenant_id,enabled,revision) VALUES($1,$2,$3)
+      ON CONFLICT(tenant_id) DO UPDATE SET enabled=excluded.enabled,revision=excluded.revision`,[this.tenantId,enabled,revision]);
+  }
+
   async resetGeneration() {
     const [row]=queryRows(await this.client.query('SELECT reset_generation FROM public.tenants WHERE id=$1',[this.tenantId]));
     return Number(row?.reset_generation);

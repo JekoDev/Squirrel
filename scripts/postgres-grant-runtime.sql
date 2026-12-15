@@ -117,6 +117,7 @@ GRANT SELECT, INSERT, DELETE ON TABLE public.brain_external_history TO squirrel_
 GRANT UPDATE (sealed, outcome) ON TABLE public.brain_external_history TO squirrel_runtime;
 GRANT SELECT, INSERT ON TABLE public.order_confirmations TO squirrel_runtime;
 GRANT SELECT, INSERT, UPDATE (daily_limit, usage_day, used) ON TABLE public.brain_remote_quotas TO squirrel_runtime;
+GRANT SELECT, INSERT, UPDATE (enabled, revision) ON TABLE public.qr_login_settings TO squirrel_runtime;
 GRANT SELECT, INSERT, UPDATE ON TABLE public.reorder_schedules TO squirrel_runtime;
 GRANT SELECT, INSERT ON TABLE public.user_messages, public.message_deliveries TO squirrel_runtime;
 GRANT UPDATE (read_at, confirmed_at) ON TABLE public.message_deliveries TO squirrel_runtime;

@@ -6,6 +6,7 @@ type Driver = 'sqlite' | 'postgres';
 type Table = { name: string; scoped: boolean };
 const shared = [
   'pending_reset_setup',
+  'qr_login_settings',
   'reorder_schedules',
   'brain_remote_quotas','brain_external_history',
   'order_confirmations',

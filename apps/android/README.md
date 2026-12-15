@@ -2,7 +2,7 @@
 
 Squirrel opens your existing installation in Android System WebView. Use Android 9 or later and a current WebView. The app needs an HTTPS origin such as `https://warehouse.example.com` with a trusted certificate. Serve the app and API at that origin. The APK contains no server or model.
 
-Verify the server address before entering credentials. The app remembers the address. WebView stores ordinary site data and cookies. Tap the address bar to return to server selection. Sync pending work and sign out before switching servers or removing the app. Switching clears cookies but leaves origin-specific local storage on the device. Remote sign-out requires the normal logout flow. Use a trusted device.
+Verify the server address before entering credentials. The app remembers the address. Tap the address bar to return to server selection. **Sync pending work and sign out first.** Confirming a server change clears the app’s website data including unsent work. Reopening the same server preserves local data. Remote sign-out requires the normal logout flow. If the installed WebView lacks browsing data deletion, update it before switching. Use a trusted device.
 
 Camera access requires an in-app prompt and Android permission. The web client decodes frames locally with BarcodeDetector or ZXing. Manual entry remains available. Use a desktop browser for file imports, downloads and external sign-in flows during preview.
 
@@ -14,7 +14,7 @@ Run `node --import tsx scripts/check-scanner.mjs` after building the web app wit
 
 ## Build locally
 
-Install Python 3.10+, JDK 21, Android SDK Platform 37.0 and Build Tools 36.0.0. Set `ANDROID_HOME` to the SDK root and put the JDK tools on PATH. From the repository root run
+Install Python 3.10+, JDK 21, Android SDK Platform 37.0 and Build Tools 36.0.0. Set `ANDROID_HOME` to the SDK root and put the JDK tools on PATH. The build downloads AndroidX WebKit 1.14.0 from Google Maven or reads a local copy from `SQUIRREL_WEBKIT_AAR`. Both paths verify the pinned SHA-256 before extraction. R8 removes unused classes. The APK includes the Apache 2.0 license in `assets/licenses`. From the repository root run
 
 ```sh
 python apps/android/build.py

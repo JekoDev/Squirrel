@@ -1,6 +1,41 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
-import { post } from './api.ts';
+import { get, post, put } from './api.ts';
+
+type Policy={enabled:boolean;revision:string};
+
+export function QrLoginSettings({de}:{de:boolean}){
+  const [policy,setPolicy]=useState<Policy>();
+  const [busy,setBusy]=useState(false);
+  const [failed,setFailed]=useState(false);
+  const path='/admin/qr-login';
+  useEffect(()=>{
+    const controller=new AbortController();
+    get<Policy>(path,controller.signal).then(setPolicy).catch(()=>{if(!controller.signal.aborted)setFailed(true);});
+    return ()=>controller.abort();
+  },[]);
+  async function change(){
+    if(busy)return;
+    setBusy(true);
+    try {
+      const next=failed||!policy?await get<Policy>(path):await put<Policy>(path,{enabled:!policy.enabled,revision:policy.revision});
+      setPolicy(next);
+      setFailed(false);
+    }catch{setFailed(true);}
+    finally{setBusy(false);}
+  }
+  const title=de?'QR-Anmeldung für diesen Arbeitsbereich':'QR sign-in for this workspace';
+  return <section className="panel account-recovery qr-settings" aria-busy={busy}>
+    <h3>{title}</h3>
+    <p className="inline-note">{de?'Beim Ausschalten verfallen offene Codes und Freigaben sofort. Bestehende Sitzungen und die Anmeldung mit Passwort bleiben erhalten.':'Turning this off immediately invalidates pending codes and approvals. Active sessions and password sign-in remain available.'}</p>
+    {failed?<><p role="alert">{de?'Einstellung konnte nicht bestätigt werden. Bitte neu laden.':'Could not confirm the setting. Please reload.'}</p>
+      <button className="button" onClick={change} disabled={busy}>{de?'Neu laden':'Reload'}</button></>
+      :policy?<button type="button" role="switch" aria-label={title} aria-checked={policy.enabled}
+        className={'button'+(policy.enabled?' button-primary':'')} disabled={busy} onClick={change}>
+        {policy.enabled?(de?'Aktiviert':'Enabled'):(de?'Deaktiviert':'Disabled')}</button>
+      :<p role="status">{de?'Wird geladen…':'Loading…'}</p>}
+  </section>;
+}
 
 function Prompt({title,close,children}: {title:string;close:()=>void;children:ReactNode}) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -17,6 +52,18 @@ function Prompt({title,close,children}: {title:string;close:()=>void;children:Re
 
 type Challenge = {id:string;code:string;expiresIn:number};
 export function DesktopLogin({tenant,de,disabled}:{tenant:string;de:boolean;disabled:boolean}) {
+  const [available,setAvailable]=useState('');
+  useEffect(()=>{
+    const id=tenant.trim();
+    if(!id)return;
+    const controller=new AbortController();
+    const refresh=()=>get<{qrLoginEnabled?:boolean;bootstrapRequired:boolean}>('/auth/status?tenantId='+encodeURIComponent(id),controller.signal)
+      .then(status=>{if(!controller.signal.aborted)setAvailable(status.qrLoginEnabled===false||status.bootstrapRequired?'':id);})
+      .catch(()=>{if(!controller.signal.aborted)setAvailable('');});
+    const timer=setTimeout(refresh,200);
+    window.addEventListener('focus',refresh);
+    return ()=>{clearTimeout(timer);controller.abort();window.removeEventListener('focus',refresh);};
+  },[tenant]);
   const [pair,setPair] = useState<Challenge>();
   const [until,setUntil] = useState(0);
   const [seconds,setSeconds] = useState(0);
@@ -69,6 +116,7 @@ export function DesktopLogin({tenant,de,disabled}:{tenant:string;de:boolean;disa
       window.location.reload();
     } catch { setFailed(true); setBusy(false); }
   }
+  if(!available||available!==tenant.trim())return null;
   return <>
     <button className="button qr-start" type="button" disabled={disabled || busy || !tenant.trim()} onClick={start}>{title}</button>
     {(pair || failed) && <Prompt title={title} close={close}>

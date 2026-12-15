@@ -8,6 +8,7 @@ import secrets
 import shutil
 import subprocess
 import tempfile
+import urllib.request
 import zipfile
 
 app = Path(__file__).resolve().parent
@@ -66,6 +67,28 @@ with tempfile.TemporaryDirectory(prefix="squirrel-build-") as tmp:
     if not android.exists() or not aapt.exists():
         raise SystemExit("Set ANDROID_HOME to an SDK with android-37.0 and build-tools 36.0.0")
     src = app / "src"
+    # Pin the complete Google Maven archive before extracting any classes or rules.
+    webkit = "androidx/webkit/webkit/1.14.0/webkit-1.14.0.aar"
+    aar = work / "webkit.aar"
+    if source := os.environ.get("SQUIRREL_WEBKIT_AAR"):
+        shutil.copyfile(source, aar)
+    else:
+        with urllib.request.urlopen("https://dl.google.com/dl/android/maven2/" + webkit, timeout=30) as response:
+            aar.write_bytes(response.read(4 * 1024 * 1024))
+    if hashlib.sha256(aar.read_bytes()).hexdigest() != "265604786ea1c9679e3f860f7f13072375c141f46db9092ed8ef5ecd599a516d":
+        raise SystemExit("Unexpected AndroidX WebKit archive digest")
+    library = work / "webkit.jar"
+    rules = work / "rules.pro"
+    with zipfile.ZipFile(aar) as archive:
+        library.write_bytes(archive.read("classes.jar"))
+        license_text = archive.read("META-INF/androidx/webkit/webkit/LICENSE.txt")
+        rules.write_bytes(archive.read("proguard.txt") + b"""
+-dontobfuscate
+-dontoptimize
+-keep class de.leafypaw.squirrel.** { *; }
+-dontwarn androidx.annotation.**
+-dontwarn org.jspecify.annotations.**
+""")
     run("javac", "-d", work, src / "ServerOrigin.java", app / "test/ServerOriginTest.java")
     run("java", "-cp", work, "de.leafypaw.squirrel.ServerOriginTest")
     res = work / "res"
@@ -87,15 +110,16 @@ with tempfile.TemporaryDirectory(prefix="squirrel-build-") as tmp:
     run(aapt, "link", "-I", android, "--manifest", manifest, "--java", work / "gen",
         "--rename-manifest-package", package, "-o", base, work / "res.zip")
     classes = work / "classes"
-    run("javac", "-encoding", "UTF-8", "--release", "11", "-classpath", android, "-d", classes,
+    run("javac", "-encoding", "UTF-8", "--release", "11", "-classpath", os.pathsep.join(map(str,[android,library])), "-d", classes,
         *src.glob("*.java"), *(work / "gen").rglob("*.java"))
     with zipfile.ZipFile(work / "classes.jar", "w") as jar:
         for path in classes.rglob("*.class"):
             jar.write(path, path.relative_to(classes))
-    run("java", "-cp", tools / "lib/d8.jar", "com.android.tools.r8.D8", "--min-api", "28",
-        "--lib", android, "--output", work, work / "classes.jar")
+    run("java", "-cp", tools / "lib/d8.jar", "com.android.tools.r8.R8", "--min-api", "28",
+        "--lib", android, "--pg-conf", rules, "--output", work, work / "classes.jar", library)
     with zipfile.ZipFile(base, "a") as apk:
         apk.write(work / "classes.dex", "classes.dex")
+        apk.writestr("assets/licenses/androidx-webkit-1.14.0.txt", license_text)
     aligned = work / "aligned.apk"
     run(tools / ("zipalign" + exe), "-P", "16", "4", base, aligned)
     artifact = "Squirrel-Scanner" if args.scanner else "Squirrel"

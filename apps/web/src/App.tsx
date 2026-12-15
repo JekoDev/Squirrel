@@ -2,7 +2,7 @@ import {editableTasks,stockWarehouses} from './offline-sync.ts';
 import {useReceivingPage} from './ReceivingPages.tsx';
 import { HandlingToolbar, Markers, PickMarkers, matchesHandling } from './Handling.tsx';
 import { lowStockProducts } from './stock-status.ts';
-import { DesktopLogin, PhoneApproval } from './QrLogin.tsx';
+import { DesktopLogin, PhoneApproval, QrLoginSettings } from './QrLogin.tsx';
 import { ReorderSchedule } from './ReorderSchedule.tsx';
 import { EmployeeImport } from './EmployeeImport';
 import { WorkspaceResetPreview } from './WorkspaceResetPreview';
@@ -516,6 +516,7 @@ const icons: Record<Page, ReactNode> = {
 };
 
 const helpTargets:Record<string,Page>={
+  'qr-settings':'account',
   'order-confirmation':'orders',
   'brain-history':'assistant',
   'brain-provider':'assistant',
@@ -2046,7 +2047,7 @@ function AuthGate({ mode, locale, onLocaleChange, error, tenantId, bootstrapToke
           <button className="button button-primary auth-submit" type="submit" disabled={submitting || transitioning}>{submitting ? t('loading') : workspaceStep ? (de ? 'Weiter' : 'Continue') : t(bootstrap ? 'createAccount' : 'signIn')}</button>
         </div>
       </form>}
-      {!bootstrap && !forgotPasswordHelp && <DesktopLogin tenant={tenantId} de={de} disabled={submitting || transitioning} />}
+      {!bootstrap && !forgotPasswordHelp && <DesktopLogin key={tenantId} tenant={tenantId} de={de} disabled={submitting || transitioning} />}
     </section>
   </main>;
 }
@@ -2442,6 +2443,7 @@ function AccountPage({ currentUser, t, onAction, onRenew, locale }: {
       setSessionRevision(value => value + 1);
       await onRenew(deadline);
     }} />
+    {currentUser.role==='admin' && <QrLoginSettings de={locale==='de'} />}
     <AccountSessions key={sessionRevision} t={t} locale={locale} onAction={onAction} />
   </>;
 }

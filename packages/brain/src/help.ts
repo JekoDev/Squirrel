@@ -18,6 +18,14 @@ export const squirrelHelpGuides: readonly BrainHelpGuide[] = [
     denied:{en:'Ask a catalog manager about agent drafts.',de:'Frage die Stammdatenverwaltung nach Agentenentwürfen.'},
   },
   {
+    id:'qr-settings',permission:'users.manage',
+    keywords:['QR-Login deaktivieren','QR-Login aktivieren','QR-Anmeldung ausschalten','QR-Anmeldung einschalten','QR-Anmeldung deaktivieren','QR-Anmeldung aktivieren','disable QR login','enable QR login','QR sign-in settings'],
+    title:{en:'Enable or disable QR sign-in',de:'QR-Anmeldung aktivieren oder deaktivieren'},
+    audience:{en:'Workspace administrators.',de:'Administratoren des Arbeitsbereichs.'},
+    instruction:{en:'Open Account from your profile and toggle QR sign-in for this workspace. Switching it off invalidates pending codes and approvals. Password sign-in and active sessions stay available.',de:'Öffne über dein Profil das Konto und schalte „QR-Anmeldung für diesen Arbeitsbereich“ ein oder aus. Beim Ausschalten verfallen offene Codes und Freigaben. Passwortanmeldung und aktive Sitzungen bleiben erhalten.'},
+    denied:{en:'Ask a workspace administrator to change QR sign-in.',de:'Bitte einen Administrator, die QR-Anmeldung zu ändern.'},
+  },
+  {
     id: 'qr-sign-in', permission: 'account.password',
     keywords: ['QR-Login','mit Handy anmelden','QR code login','QR-Code scannen','sign in with phone'],
     title: { en: 'Sign in on a computer with a QR code', de: 'Mit dem Handy am Computer anmelden' },

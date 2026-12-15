@@ -233,7 +233,7 @@ test('PostgreSQL auth adapter enforces tenant RLS with a least-privilege runtime
       WHERE n.nspname = 'public' AND c.relname = ANY($1::text[])
       GROUP BY c.relname, c.relrowsecurity, c.relforcerowsecurity`, [[
       'tenants', 'user_accounts', 'warehouses', 'auth_sessions', 'user_warehouse_access', 'pending_reset_setup','workspace_reset_log',
-      'reorder_schedules','brain_remote_quotas','brain_external_history','message_deliveries','order_confirmations','tenant_brain_remote_selection','user_messages',
+      'qr_login_settings','reorder_schedules','brain_remote_quotas','brain_external_history','message_deliveries','order_confirmations','tenant_brain_remote_selection','user_messages',
       'login_rate_limits', 'audit_log', 'event_outbox', 'warehouse_access_requests', 'products',
       'locations', 'stock_balances', 'catalog_import_idempotency', 'lots', 'lot_balances', 'inventory_movements',
       'serial_units', 'movement_serial_units', 'tenant_brain_provider_settings',
@@ -244,7 +244,7 @@ test('PostgreSQL auth adapter enforces tenant RLS with a least-privilege runtime
       'putaway_tasks','putaway_task_serial_units','quality_rejection_dispositions','cycle_count_adjustments','cycle_count_decisions',
       'suppliers','product_suppliers','purchase_orders','purchase_order_lines','purchase_receipt_lines','purchase_order_discrepancies','advance_shipment_notices','advance_shipment_notice_lines','background_jobs','dashboard_layout_state','dashboard_layout_revisions','tenant_modules','connector_staging_commits','connector_runs','connector_staging_batches','connector_staging_rows','workflow_runs','workflow_step_runs','workflow_approvals','workflow_notifications','workflow_definitions','workflow_definition_versions',
     ]]);
-    assert.equal(protectedTables.rows.length, 72);
+    assert.equal(protectedTables.rows.length, 73);
     for (const table of protectedTables.rows) {
       assert.equal(table.relrowsecurity, true, `${table.relname} must enable RLS.`);
       assert.equal(table.relforcerowsecurity, true, `${table.relname} must force RLS for its owner.`);
@@ -906,6 +906,17 @@ test('PostgreSQL auth adapter enforces tenant RLS with a least-privilege runtime
         assert.equal((await post('/api/v1/auth/qr/approve',{id,code},phone)).statusCode,200);
         return ()=>post('/api/v1/auth/qr/desktop',{id,action:'finish'},browser);
       };
+      const beforeToggle=await desktopPair(picker);
+      const qrSettings='/api/v1/admin/qr-login';
+      const toggleQr=(enabled,revision,headers=admin)=>app.inject({method:'PUT',url:qrSettings,headers,payload:{enabled,revision}});
+      const initialQr=(await app.inject({url:qrSettings,headers:admin})).json();
+      assert.equal(initialQr.enabled,true);
+      assert.equal((await toggleQr(false,initialQr.revision,lead)).statusCode,403);
+      const disabledQr=await toggleQr(false,initialQr.revision);
+      assert.equal(disabledQr.statusCode,200,disabledQr.body);
+      assert.equal((await post('/api/v1/auth/qr/start',{tenantId:'api-test'})).statusCode,410);
+      assert.equal((await toggleQr(true,disabledQr.json().revision)).statusCode,200);
+      assert.equal((await beforeToggle()).statusCode,410);
       const finish=await desktopPair(picker);
       const qrSigned=await finish();
       assert.equal(qrSigned.statusCode,200);

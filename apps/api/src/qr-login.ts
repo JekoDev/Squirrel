@@ -3,7 +3,7 @@ import { DomainError } from '@squirrel/domain';
 
 type Approval = { userId: string; sessionId: string; username: string };
 type Challenge = {
-  tenant: string; binding: string; code: string; expires: number; client: string | null;
+  tenant: string; binding: string; code: string; expires: number; client: string | null; revision:string;
   approval?: Approval;
 };
 const digest = (s: string) => createHash('sha256').update(s).digest('hex');
@@ -17,7 +17,7 @@ export class QrLogins {
   private readonly starts = new Map<string, { until: number; count: number }>();
   constructor(private readonly now = Date.now) {}
 
-  start(tenant: string, address: string, client: string | null, oldSecrets: string[] = []) {
+  start(tenant: string, address: string, client: string | null, oldSecrets: string[] = [], revision='initial') {
     const now = this.now();
     for (const [k,v] of this.pending) if (v.expires <= now) this.pending.delete(k);
     for (const [k,v] of this.starts) if (v.until <= now) this.starts.delete(k);
@@ -33,7 +33,7 @@ export class QrLogins {
     const id = randomBytes(32).toString('base64url');
     const secret = randomBytes(32).toString('base64url');
     const code = String(randomInt(1_000_000)).padStart(6,'0');
-    this.pending.set(digest(id), { tenant, binding: digest(secret), code, client, expires: now + 90_000 });
+    this.pending.set(digest(id), { tenant, binding: digest(secret), code, client, revision, expires: now + 90_000 });
     return { id, secret, code, expiresIn: 90 };
   }
 
@@ -43,14 +43,14 @@ export class QrLogins {
     return entry;
   }
 
-  phone(id: string, tenant: string) {
+  phone(id: string, tenant: string, revision='initial') {
     const entry = this.read(id);
-    if (entry.tenant !== tenant || entry.approval) unavailable();
+    if (entry.tenant !== tenant || entry.approval || entry.revision!==revision) unavailable();
     return { client: entry.client };
   }
 
-  approve(id: string, tenant: string, code: string, approval: Approval) {
-    this.phone(id, tenant);
+  approve(id: string, tenant: string, code: string, approval: Approval,revision='initial') {
+    this.phone(id, tenant,revision);
     const entry = this.read(id);
     if (entry.code !== code) {
       this.pending.delete(digest(id));

@@ -1402,6 +1402,10 @@ tbody tr:hover { background: #fafcf9; }
 .session-confirm button + button { margin-left: 12px; }
 
 .account-recovery { margin-top: 16px; padding: 16px; }
+.qr-settings h3 { margin: 0 0 8px; font-size: 16px; }
+.qr-settings [role=switch] { margin-top: 12px; min-height: 44px; gap: 10px; }
+.qr-settings [role=switch]::before { content: ''; width: 32px; height: 18px; border: 1px solid currentColor; border-radius: 12px; background: radial-gradient(circle at 8px center,currentColor 5px,transparent 6px); }
+.qr-settings [aria-checked=true]::before { transform: rotate(180deg); }
 .account-recovery .recovery-form, .recovery-result { max-width: 470px; }
 .recovery-form fieldset { display: grid; min-width: 0; gap: 12px; border: 0; margin: 0; padding: 0; }
 .recovery-form label.recovery-disable { display: flex; align-items: center; }

@@ -7,8 +7,9 @@
   <string name="invalid">Nutze eine HTTPS-Adresse ohne Pfad, Suchparameter oder Anmeldedaten.</string>
   <string name="failed">Arbeitsbereich konnte nicht geladen werden. Prüfe Adresse, Verbindung und Zertifikat.</string>
   <string name="change_title">Server wechseln?</string>
-  <string name="change_hint">Synchronisiere offene Vorgänge und melde dich zuerst am alten Server ab. Beim Wechsel werden die Cookies der App gelöscht. Sitzungen auf dem Server bleiben gültig.</string>
-  <string name="change">Server wechseln</string>
+  <string name="change_hint">Synchronisiere offene Vorgänge und melde dich zuerst am alten Server ab. Beim Wechsel löscht diese App lokale Websitedaten und Cookies. Ungesendete Änderungen gehen verloren. Sitzungen auf dem Server bleiben bis zur Abmeldung oder zum Ablauf gültig.</string>
+  <string name="change">Lokale Daten löschen und wechseln</string>
+  <string name="update_webview">Aktualisiere Android System WebView vor dem Serverwechsel. Diese Version kann nicht alle Websitedaten löschen.</string>
   <string name="camera">Darf dieser Server zum Scannen auf die Kamera zugreifen?</string>
   <string name="allow">Kamera erlauben</string>
   <string name="select_file">CSV- oder JSON-Datei auswählen</string>

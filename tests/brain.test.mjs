@@ -76,6 +76,15 @@ test('assistant carries bounded recent chat context and retrieves tools from the
   assert.match(calls[0].messages[0].content, /do not choose one/i);
 });
 
+test('QR settings help distinguishes admin changes from signing in',()=>{
+  for(const query of ['Wo kann ich den QR-Login deaktivieren?', 'How do I enable QR login?']){
+    const [guide]=searchSquirrelHelp(query);
+    assert.equal(guide.id,'qr-settings');
+    assert.equal(guide.permission,'users.manage');
+  }
+  assert.equal(searchSquirrelHelp('QR-Code scannen')[0].id,'qr-sign-in');
+});
+
 test('CSV help distinguishes bulk onboarding from individual user setup', () => {
   for (const query of ['Mitarbeiter per CSV importieren', 'How do I import employees from CSV?']) {
     const [guide] = searchSquirrelHelp(query);

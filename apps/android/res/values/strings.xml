@@ -7,8 +7,9 @@
   <string name="invalid">Use an HTTPS address without a path, query or login details.</string>
   <string name="failed">Could not open this workspace. Check the address, connection and certificate.</string>
   <string name="change_title">Change server?</string>
-  <string name="change_hint">Sign out and sync pending work on your old server first. Switching clears this app’s cookies. It does not revoke sessions on the server.</string>
-  <string name="change">Change server</string>
+  <string name="change_hint">Sync pending work and sign out on your old server first. Switching clears local website data and cookies in this app. Unsent changes will be lost. Sessions on the server remain active until you sign out or they expire.</string>
+  <string name="change">Clear local data and switch</string>
+  <string name="update_webview">Update Android System WebView before switching servers. This version cannot clear all website data.</string>
   <string name="camera">Allow this server to use your camera for scanning?</string>
   <string name="allow">Allow camera</string>
   <string name="select_file">Select a CSV or JSON file</string>

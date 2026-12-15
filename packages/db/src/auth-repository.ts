@@ -59,6 +59,8 @@ export type NewAuthUser = AuthUserRecord & { tenantId: string };
 
 /** A transaction is bound to one tenant; methods intentionally do not accept tenant IDs again. */
 export interface AuthTransaction {
+  qrPolicy(lock?:boolean): Promise<{enabled:boolean;revision:string}>;
+  saveQrPolicy(enabled:boolean,revision:string): Promise<void>;
   resetGeneration(): Promise<number>;
   consumeResetSetup(generation:number,digest:string): Promise<boolean>;
   setResetGrant(userId:string, sessionId:string, digest:string, now:string): Promise<boolean>;
@@ -124,6 +126,17 @@ function userFromRow(row: SqliteRow): AuthUserRecord {
 
 class SqliteAuthTransaction implements AuthTransaction {
   constructor(private readonly db: DatabaseSync, private readonly auditWriter: AuthAuditWriter, private readonly tenantId: string) {}
+
+  async qrPolicy() {
+    const row=this.db.prepare('SELECT enabled,revision FROM qr_login_settings WHERE tenant_id=?').get(this.tenantId);
+    return {enabled:!row || row.enabled===1,revision:String(row?.revision??'initial')};
+  }
+
+  async saveQrPolicy(enabled:boolean,revision:string) {
+    this.db.prepare(`INSERT INTO qr_login_settings(tenant_id,enabled,revision) VALUES(?,?,?)
+      ON CONFLICT(tenant_id) DO UPDATE SET enabled=excluded.enabled,revision=excluded.revision`)
+      .run(this.tenantId,Number(enabled),revision);
+  }
 
   async resetGeneration() {
     return Number(this.db.prepare('SELECT reset_generation FROM tenants WHERE id=?').get(this.tenantId)?.reset_generation);
