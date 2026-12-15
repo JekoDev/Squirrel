@@ -10,7 +10,8 @@ import { currencyMinorUnits, DomainError, formatQuantity, parseMoneyMinor, parse
 
 type Row = Record<string, unknown>;
 export type StagingImport = { batchId: string; mapping: Record<string,string> };
-export type CatalogContext = { tenantId: string; actorId: string };
+export type CatalogContext = { tenantId: string; actorId: string;
+  agentApproval?:{tool:string; requestId:string; digest:string; approvedAt:string} };
 export type ProductTrackingMode = 'none' | 'lot' | 'serial';
 export type ProductRotationPolicy = 'fefo' | 'fifo' | 'lifo';
 export type CreateProductInput = { sku: string; name: string; category: string; uom: string; reorderPoint: string; safetyStock?: string; maxStock?: string | null; rotationPolicy?: ProductRotationPolicy; barcode?: string; internalBarcode?: string; tags?: string[]; unitVolumeCm3?: number; salePrice?: string; taxRateBps?: number; taxProfile?: TaxProfile; trackingMode?: ProductTrackingMode };
@@ -403,7 +404,7 @@ export class SqliteCatalogRepository implements CatalogRepository {
       await this.auditEvents.append({
         tenantId: context.tenantId, actorId: context.actorId, action: 'catalog.product.create',
         resourceType: 'product', resourceId: id,
-        details: { sku, category, uom, barcode, internalBarcode, tags, unitVolumeCm3, salePriceMinor, taxRateBps, taxProfile: readTaxProfile(taxProfile), trackingMode, rotationPolicy, reorderPoint: formatQuantity(reorderPoint), safetyStock: formatQuantity(safetyStock), maxStock: maxStock === null ? null : formatQuantity(maxStock) }, occurredAt: isoNow(),
+        details: { ...(context.agentApproval && {agentApproval:context.agentApproval}), sku, category, uom, barcode, internalBarcode, tags, unitVolumeCm3, salePriceMinor, taxRateBps, taxProfile: readTaxProfile(taxProfile), trackingMode, rotationPolicy, reorderPoint: formatQuantity(reorderPoint), safetyStock: formatQuantity(safetyStock), maxStock: maxStock === null ? null : formatQuantity(maxStock) }, occurredAt: isoNow(),
       });
       return this.readProduct(context.tenantId, id);
     });
@@ -524,6 +525,7 @@ export class SqliteCatalogRepository implements CatalogRepository {
           tenantId: context.tenantId, actorId: context.actorId, action: 'catalog.product.update',
           resourceType: 'product', resourceId: String(current.id),
           details: {
+            ...(context.agentApproval && {agentApproval:context.agentApproval}),
             sku: String(current.sku), name, category, barcode, internalBarcode, tags, unitVolumeCm3, salePriceMinor, taxRateBps, taxProfile: readTaxProfile(taxProfile),
             reorderPoint: formatQuantity(reorderPoint), safetyStock: formatQuantity(safetyStock), maxStock: maxStock === null ? null : formatQuantity(maxStock), rotationPolicy, active,
             fields: Object.keys(input).filter((key) => key !== 'version'),

@@ -325,6 +325,7 @@ export class PostgresCatalogRepository implements CatalogRepository {
           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, true, 1, $18)`,
         [id, context.tenantId, sku, name, category, uom, barcode, internalBarcode, tags, unitVolumeCm3, salePriceMinor, taxRateBps, reorderPoint, safetyStock, maxStock, trackingMode, rotationPolicy, taxProfile]);
         await this.audit(client, context, 'catalog.product.create', 'product', id, {
+          ...(context.agentApproval && {agentApproval:context.agentApproval}),
           sku, category, uom, barcode, internalBarcode, tags, unitVolumeCm3, salePriceMinor, taxRateBps, taxProfile: readTaxProfile(taxProfile), trackingMode,
           reorderPoint: formatQuantity(reorderPoint), safetyStock: formatQuantity(safetyStock), maxStock: maxStock === null ? null : formatQuantity(maxStock), rotationPolicy,
         });
@@ -534,6 +535,7 @@ export class PostgresCatalogRepository implements CatalogRepository {
             active, context.tenantId, productId, input.version, taxProfile]);
           if (rowCount(update) !== 1) throw new DomainError('CATALOG_VERSION_CONFLICT', 'This product changed. Reload it before saving.', 409);
           await this.audit(client, context, 'catalog.product.update', 'product', productId, {
+            ...(context.agentApproval && {agentApproval:context.agentApproval}),
             sku: String(current.sku), name, category, barcode, internalBarcode, tags, unitVolumeCm3, salePriceMinor, taxRateBps, taxProfile: readTaxProfile(taxProfile),
             reorderPoint: formatQuantity(reorderPoint), safetyStock: formatQuantity(safetyStock), maxStock: maxStock === null ? null : formatQuantity(maxStock), rotationPolicy, active,
             fields: Object.keys(input).filter((key) => key !== 'version'),

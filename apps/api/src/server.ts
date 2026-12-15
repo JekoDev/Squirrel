@@ -1,4 +1,5 @@
 import {createBrainHistory,registerBrainHistory,sqliteHistory} from './brain-history.ts';
+import {registerAgentTools} from './agent-tools.ts';
 import {registerConfirmations,sqliteConfirmations} from './order-confirmations.ts';
 import { decideReorder, schedule, sqliteReorders, tickReorders, type ReorderApproval, type ScheduleSettings } from './reorders.ts';
 import {remoteProfiles,destinationId} from './brain-profiles.ts';
@@ -3653,6 +3654,24 @@ function assembleServer(options: ServerOptions, tenantId: string, moduleRegistry
     secureCookies,
   });
   registerConfirmations(app,services.confirmations,warehouseAccess);
+  registerAgentTools(app,{
+    catalog:catalogRepository, access:warehouseAccess, auth:authRepository, reads:brainTools,
+    proposals:[
+      ()=>buildProductCreateProposalTool({catalog:catalogRepository}),
+      expectedSku=>buildProductUpdateProposalTool({catalog:catalogRepository,expectedSku}),
+      expectedSku=>buildInternalBarcodeProposalTool({catalog:catalogRepository,expectedSku}),
+    ],
+    async lookup(actor,query,mode,locale) {
+      const allowed=await warehouseAccess.accessibleWarehouseIds(actor,'view');
+      const visible=rowsForWarehouses(await inventoryReadRepository.listInventory(actor.tenantId,businessDate(),[...allowed]),allowed);
+      const request={mode,query};
+      const matches=stockMatches(await catalogRepository.listProducts(actor.tenantId),visible,request);
+      if(matches.length>1) return {status:'clarification_needed',prompt:stockPrompt(matches,request,locale),
+        choices:matches.slice(0,5).map(({sku,name})=>({sku,name})),more:matches.length>5};
+      if(!matches.length) return {status:'ok',result:[]};
+      return {status:'ok',result:new StockEvidence(visible.filter(row=>row.productId===matches[0]!.id)).toJSON()};
+    },
+  });
   if(options.localReorderTimer && services.driver==='sqlite') {
     let ticking=false;
     const timer=setInterval(async ()=>{

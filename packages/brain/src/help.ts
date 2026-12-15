@@ -10,6 +10,14 @@ export type BrainHelpGuide = {
 
 export const squirrelHelpGuides: readonly BrainHelpGuide[] = [
   {
+    id:'agent-reviews', permission:'catalog.manage',
+    keywords:['agent drafts','agent approval','review agent drafts','agentenentwürfe','agenten freigabe','agentenvorschlag'],
+    title:{en:'Review an agent draft',de:'Agentenentwurf prüfen'},
+    audience:{en:'Users with catalog management and edit access to all warehouses.',de:'Stammdatenverwaltung mit Schreibrecht für alle Lager.'},
+    instruction:{en:'Keep the requesting session signed in. Within five minutes sign in separately to the same account, open Catalog → Review agent drafts, check the SKU and each proposed value, then reject or approve and save.',de:'Lass die anfragende Sitzung angemeldet. Melde dich innerhalb von fünf Minuten separat mit demselben Konto an. Öffne Stammdaten → Agentenentwürfe prüfen, kontrolliere SKU und alle vorgeschlagenen Werte. Wähle Ablehnen oder Freigeben und speichern.'},
+    denied:{en:'Ask a catalog manager about agent drafts.',de:'Frage die Stammdatenverwaltung nach Agentenentwürfen.'},
+  },
+  {
     id: 'qr-sign-in', permission: 'account.password',
     keywords: ['QR-Login','mit Handy anmelden','QR code login','QR-Code scannen','sign in with phone'],
     title: { en: 'Sign in on a computer with a QR code', de: 'Mit dem Handy am Computer anmelden' },

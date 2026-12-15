@@ -4,6 +4,8 @@ Read warehouse data or post receipts against the [Squirrel v1 JSON API](../../do
 
 ## Start here · Schnellstart
 
+For versioned tools see [agent discovery and review](../../docs/agent-tools.md). The Python helpers are `agent_tools()`, `invoke_tool()` and `agent_reviews()`.
+
 From the repository root, install in a virtual environment and try the read-only stock lookup. The server must already be running. Use an account with stock access and replace the example SKU as needed.
 
 ```sh

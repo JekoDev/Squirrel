@@ -14,6 +14,16 @@ Frag Brain zum Beispiel **Wo kann ich einen Nutzer hinzufügen?**. Mit **Hilfe:*
 
 Regenerate this file after changing the help catalog with `pnpm docs:guide`.
 
+## Review an agent draft / Agentenentwurf prüfen
+
+**Access / Zugriff:** Users with catalog management and edit access to all warehouses. Stammdatenverwaltung mit Schreibrecht für alle Lager.
+
+**English:** Keep the requesting session signed in. Within five minutes sign in separately to the same account, open Catalog → Review agent drafts, check the SKU and each proposed value, then reject or approve and save.
+
+**Deutsch:** Lass die anfragende Sitzung angemeldet. Melde dich innerhalb von fünf Minuten separat mit demselben Konto an. Öffne Stammdaten → Agentenentwürfe prüfen, kontrolliere SKU und alle vorgeschlagenen Werte. Wähle Ablehnen oder Freigeben und speichern.
+
+**If access is denied / Bei fehlendem Zugriff:** Ask a catalog manager about agent drafts. Frage die Stammdatenverwaltung nach Agentenentwürfen.
+
 ## Sign in on a computer with a QR code / Mit dem Handy am Computer anmelden
 
 **Access / Zugriff:** Accounts signed in on a phone. Personen, die auf dem Handy angemeldet sind.

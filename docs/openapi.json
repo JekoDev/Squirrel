@@ -638,6 +638,211 @@
         }
       }
     },
+    "/api/v1/agent/decide": {
+      "post": {
+        "operationId": "post_agent_decide",
+        "tags": [
+          "agent"
+        ],
+        "security": [
+          {
+            "session": [],
+            "csrf": []
+          }
+        ],
+        "x-squirrel-permission": "catalog.manage",
+        "x-squirrel-roles": [
+          "admin",
+          "warehouse_manager"
+        ],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "requestId": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9-]{36}$"
+                  },
+                  "digest": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  },
+                  "decision": {
+                    "type": "string",
+                    "enum": [
+                      "approve",
+                      "reject"
+                    ]
+                  }
+                },
+                "required": [
+                  "requestId",
+                  "digest",
+                  "decision"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Successful response. See the API reference for operation-specific results.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/v1/agent/invoke": {
+      "post": {
+        "operationId": "post_agent_invoke",
+        "tags": [
+          "agent"
+        ],
+        "security": [
+          {
+            "session": [],
+            "csrf": []
+          }
+        ],
+        "x-squirrel-permission": "dashboard.read",
+        "x-squirrel-roles": [
+          "admin",
+          "warehouse_manager",
+          "operator",
+          "viewer"
+        ],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "const": 1
+                  },
+                  "tool": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  },
+                  "arguments": {
+                    "type": "object",
+                    "maxProperties": 12
+                  },
+                  "locale": {
+                    "type": "string",
+                    "enum": [
+                      "en",
+                      "de"
+                    ]
+                  }
+                },
+                "required": [
+                  "version",
+                  "tool",
+                  "arguments"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Successful response. See the API reference for operation-specific results.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/v1/agent/reviews": {
+      "get": {
+        "operationId": "get_agent_reviews",
+        "tags": [
+          "agent"
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-squirrel-permission": "catalog.manage",
+        "x-squirrel-roles": [
+          "admin",
+          "warehouse_manager"
+        ],
+        "parameters": [],
+        "responses": {
+          "2XX": {
+            "description": "Successful response. See the API reference for operation-specific results.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/v1/agent/tools": {
+      "get": {
+        "operationId": "get_agent_tools",
+        "tags": [
+          "agent"
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-squirrel-permission": "dashboard.read",
+        "x-squirrel-roles": [
+          "admin",
+          "warehouse_manager",
+          "operator",
+          "viewer"
+        ],
+        "parameters": [],
+        "responses": {
+          "2XX": {
+            "description": "Successful response. See the API reference for operation-specific results.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/api/v1/auth/authenticator": {
       "get": {
         "operationId": "get_auth_authenticator",

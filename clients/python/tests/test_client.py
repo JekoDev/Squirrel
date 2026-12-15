@@ -90,6 +90,7 @@ class ClientTests(unittest.TestCase):
                 self.assertTrue(any(row["sku"] == "TEST-SKU" for row in parent.inventory()))
                 self.assertEqual(child.inventory(), [])
                 self.assertEqual(child.products(), [])
+                self.assertEqual(child.invoke_tool("inventory.search", {"query": "TEST-SKU"})["result"], [])
             return
         password = fixture["password"]
         receipt = {"sku": "MOSS-001", "locationId": "loc-receiving", "quantity": "2",
@@ -106,6 +107,11 @@ class ClientTests(unittest.TestCase):
             self.assertEqual(client.me()["tenantId"], "demo-leafypaw")
             self.assertNotIn("csrfToken", client.me())
             self.assertTrue(any(p["sku"] == "MOSS-001" for p in client.products()))
+            self.assertIn("product.propose_create", [tool["name"] for tool in client.agent_tools()])
+            self.assertEqual(client.invoke_tool("inventory.search", {"query": "0"})["status"], "clarification_needed")
+            draft = client.invoke_tool("product.propose_update", {"sku": "MOSS-001", "name": "New title"})
+            self.assertEqual(draft["status"], "awaiting_confirmation")
+            self.assertEqual(client.agent_reviews()[0]["requestId"], draft["requestId"])
             self.assertIsInstance(client.orders(), list)
             client.request("POST", "users", body={"username": "pyviewer", "displayName": "Viewer",
                                                    "role": "viewer", "password": password})

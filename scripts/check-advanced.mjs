@@ -19,8 +19,9 @@ async function check(mobile){
     viewport:mobile?{width:390,height:844}:{width:1440,height:940},hasTouch:mobile,isMobile:mobile});
   try {
     const origin=await app.listen({host:'127.0.0.1',port:0});
+    const password=randomBytes(24).toString('hex');
     const setup=await ctx.request.post(origin+'/api/v1/auth/bootstrap',{data:{
-      username:'hazel',displayName:'Hazel',password:randomBytes(24).toString('hex'),sampleData:true}});
+      username:'hazel',displayName:'Hazel',password,sampleData:true}});
     assert.ok(setup.ok());
     const page=await ctx.newPage();
     page.setDefaultTimeout(5000);
@@ -119,6 +120,25 @@ async function check(mobile){
     await activate(product.locator('.catalog-purge button'));
     await product.waitFor({state:'detached'});
     assert.ok(!(await (await ctx.request.get(origin+'/api/v1/catalog')).json()).products.some(p=>p.sku===sku));
+    const client=await browser.newContext();
+    try {
+      const login=await client.request.post(origin+'/api/v1/auth/login',{data:{username:'hazel',password}});
+      assert.ok(login.ok());
+      const headers={'x-csrf-token':(await login.json()).csrfToken};
+      const draft=await client.request.post(origin+'/api/v1/agent/invoke',{headers,data:{
+        version:1,tool:'product.propose_create',arguments:{sku:'CHECK-AGENT',name:'Pine tray',category:'Plants',uom:'pcs',reorderPoint:'3'}}});
+      assert.ok(draft.ok(),await draft.text());
+      const reviews=page.locator('.agent-reviews');
+      await activate(reviews.locator('summary'));
+      await reviews.locator('article').waitFor();
+      assert.match(await reviews.innerText(),/Pine tray/);
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      await activate(reviews.locator('.agent-decisions .button-primary'));
+      await reviews.locator('article').waitFor({state:'detached'});
+      const result=await client.request.get(origin+'/api/v1/agent/reviews');
+      assert.equal((await result.json())[0].status,'completed');
+      assert.ok((await (await ctx.request.get(origin+'/api/v1/catalog')).json()).products.some(p=>p.sku==='CHECK-AGENT'));
+    } finally {await client.close();}
     assert.deepEqual(errors,[]);
     console.log('Passed',mobile?'German touch':'English keyboard','create, validation, collapse, save, independent drafts and reload');
   } finally { await ctx.close(); await app.close(); }

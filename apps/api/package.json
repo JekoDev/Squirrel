@@ -16,6 +16,7 @@
     "@squirrel/domain": "workspace:*",
     "@squirrel/layouts": "workspace:*",
     "@squirrel/modules": "workspace:*",
+    "ajv": "8.20.0",
     "fastify": "^5.6.0",
     "pg": "8.23.1"
   },

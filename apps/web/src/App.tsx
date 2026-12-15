@@ -18,6 +18,7 @@ import {ContextNotes,type NoteActions} from './ContextNotes.tsx';
 import { LabelStudio } from './LabelStudio.tsx';
 import { translate, type Locale, type MessageKey } from './i18n.ts';
 import { CameraScanInput } from './CameraScanInput.tsx';
+import { AgentReviews } from './AgentReviews.tsx';
 const Scanner=lazy(()=>import('./Scanner.tsx').then(module=>({default:module.Scanner})));
 import { downloadInternalBarcodeSvg, generateInternalBarcode, InternalBarcodeSvg } from './internal-barcode.tsx';
 import { availableOfflinePutawayTasks, createOfflineCountEntry, createOfflinePickEntry, createOfflinePutawayEntry, createOfflineReceiptEntry, syncOfflineCounts, syncOfflinePicks, syncOfflinePutaways, syncOfflineReceipts, toOfflinePickOrders, toOfflinePutawayTasks, toOfflineReceiptOrders, type OfflineCountEntry, type OfflineCycleCountBody, type OfflinePickBody, type OfflinePickEntry, type OfflinePickOrder, type OfflinePutawayBody, type OfflinePutawayEntry, type OfflinePutawayTask, type OfflineReceiptBody, type OfflineReceiptEntry, type OfflineReceiptOrder } from './offline-sync.ts';
@@ -1678,7 +1679,7 @@ export function App() {
       case 'inventory': return <InventoryPage snapshot={snapshot} t={t} onAction={runAction} onSubmitCount={submitCycleCount} onSyncOfflineQueue={() => syncOfflineQueue()} onRemoveOfflineCount={removeOfflineCount} offlineCounts={offlineCounts} syncingOfflineQueue={syncingOfflineQueue} offlineMode={offlineMode} query={globalSearch} onQueryChange={setGlobalSearch} locale={locale} canApproveCounts={!offlineMode && (currentUser?.role === 'admin' || currentUser?.role === 'warehouse_manager')} />;
       case 'replenishment': return <ReplenishmentPage suggestions={snapshot.dashboard.replenishmentSuggestions} count={snapshot.dashboard.replenishmentSuggestionCount} warehouses={snapshot.warehouses} canManageProcurement={currentUser?.role === 'admin' || currentUser?.role === 'warehouse_manager'} t={t} locale={locale} onOpenReceiving={() => setPage('receiving')} onAction={runAction} />;
       case 'catalog': return currentUser && ['admin', 'warehouse_manager'].includes(currentUser.role) && snapshot.catalog
-        ? <CatalogPage catalog={snapshot.catalog} suppliers={snapshot.suppliers} isCatalogAdmin={currentUser.role === 'admin'} canManageSharedData={snapshot.catalog.canManageSharedCatalog ?? false} t={t} onAction={runAction} />
+        ? <CatalogPage key={JSON.stringify([tenantId,currentUser.id,currentUser.generation])} locale={locale} catalog={snapshot.catalog} suppliers={snapshot.suppliers} isCatalogAdmin={currentUser.role === 'admin'} canManageSharedData={snapshot.catalog.canManageSharedCatalog ?? false} t={t} onAction={runAction} />
         : <Overview role={currentUser?.role} snapshot={snapshot} t={t} locale={locale} onPage={setPage} />;
       case 'customers': return <CustomerPage customers={snapshot.customers} canManage={currentUser?.role === 'admin' || snapshot.catalog?.canManageSharedCatalog === true} t={t} onAction={runAction} />;
       case 'receiving': return offlineMode
@@ -2553,7 +2554,8 @@ function TaxProfileFields({ value, onChange, t }: {
   </details>;
 }
 
-function CatalogPage({ catalog, suppliers, isCatalogAdmin, canManageSharedData, t, onAction }: {
+function CatalogPage({ catalog, suppliers, isCatalogAdmin, canManageSharedData, t, onAction, locale }: {
+  locale:Locale;
   catalog: Catalog; t: (key: MessageKey) => string;
   suppliers: Supplier[];
   isCatalogAdmin: boolean;
@@ -2721,6 +2723,7 @@ function CatalogPage({ catalog, suppliers, isCatalogAdmin, canManageSharedData, 
 
   return <>
     <PageHeading eyebrow="WAREHOUSE · SETUP" title={t('catalogTitle')} subtitle={t('catalogSubtitle')} />
+    {canManageSharedData && <AgentReviews locale={locale} onAction={onAction}/>}
     <div className="catalog-grid">
       <section className="panel catalog-panel">
         <PanelHeader title={t('products')} subtitle={t('productsSubtitle')} />

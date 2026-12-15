@@ -1465,3 +1465,11 @@ tbody tr:hover { background: #fafcf9; }
 .reset-prepare > button { margin: 6px 8px 0 0; height: auto; min-height: 40px; white-space: normal; }
 .reset-receipt { background: var(--leaf-soft); color: var(--text-primary); padding: 14px; border-radius: 12px; }
 .reset-receipt code { display: block; overflow-wrap: anywhere; }
+.agent-reviews { margin-bottom:16px; padding:16px; overflow-wrap:anywhere; }
+.agent-reviews summary { cursor:pointer; font-weight:650; }
+.agent-reviews p { margin:12px 0; line-height:1.55; }
+.agent-reviews article { margin-top:16px; padding-top:16px; border-top:1px solid var(--line); }
+.agent-reviews dl { max-width:650px; }
+.agent-reviews dl div { display:grid; grid-template-columns: minmax(0, 40%) minmax(0, 1fr); gap:12px; padding:6px 0; }
+.agent-reviews dd { margin:0; font-weight:600; white-space:pre-wrap; }
+.agent-decisions { display:flex; flex-wrap:wrap; gap:10px; }

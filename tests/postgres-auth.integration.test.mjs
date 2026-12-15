@@ -2131,6 +2131,18 @@ async function verifyStockReads({app,post,catalog,runtimePool,context,admin,lead
     assert.ok(eastStock.includes(receiving.code));
     assert.match(westStock,/0 \/ 0 \/ 0 pcs/);
     assert.ok(!westStock.includes(receiving.code));
+    const stockViaAgent=async headers=>{
+      const r=await server.inject({method:'POST',url:'/api/v1/agent/invoke',headers,
+        payload:{version:1,tool:'inventory.search',arguments:{query:'DASH-PO',mode:'sku'}}});
+      assert.equal(r.statusCode,200,r.body);
+      return r.json().result;
+    };
+    const eastRows=await stockViaAgent(lead),westRows=await stockViaAgent(picker);
+    assert.ok(eastRows.some(row=>row.location===receiving.code && row.onHand==='1'));
+    assert.ok(!westRows.some(row=>row.location===receiving.code));
+    const agentCatalog=await server.inject({url:'/api/v1/agent/tools',headers:lead});
+    assert.equal(agentCatalog.statusCode,200,agentCatalog.body);
+    assert.ok(agentCatalog.json().tools.every(tool=>tool.risk==='read'));
     const url='/api/v1/warehouses/east/reorder-schedule';
     const settings={revision:'',intervalMinutes:15,limit:'8'};
     const denied=await server.inject({method:'PUT',url,headers:picker,payload:settings});

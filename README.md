@@ -11,6 +11,7 @@
   <a href="#see-it-in-action">Demos</a> ·
   <a href="docs/user-guide.md">User guide · Anleitung</a> ·
   <a href="docs/api.md">API</a> ·
+  <a href="docs/agent-tools.md">Agent tools</a> ·
   <a href="clients/python/README.md">Python</a> ·
   <a href="ROADMAP.md">Roadmap</a> ·
   <a href="#support-squirrel">Support Squirrel</a>

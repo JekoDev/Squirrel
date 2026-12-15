@@ -158,6 +158,23 @@ class Client:
     def products(self) -> list[dict]:
         return self.request("GET", "products")
 
+    def agent_tools(self) -> list[dict]:
+        """Return the versioned schemas available to the current session."""
+        catalog = self.request("GET", "agent/tools")
+        if catalog.get("version") != 1:
+            raise SquirrelError("AGENT_VERSION", "Unsupported tool catalog version")
+        return catalog["tools"]
+
+    def invoke_tool(self, name: str, arguments: dict, *, locale: str = "en") -> dict:
+        """Read or propose. A draft requires a separate review in Squirrel."""
+        return self.request("POST", "agent/invoke", body={
+            "version": 1, "tool": name, "arguments": arguments, "locale": locale,
+        })
+
+    def agent_reviews(self) -> list[dict]:
+        """List recent decisions and pending drafts for this account."""
+        return self.request("GET", "agent/reviews")
+
     def inventory(self) -> list[dict]:
         return self.request("GET", "inventory")
 
